@@ -54,7 +54,7 @@ Production users needing FIPS 140-3 validation should not treat this package as 
 
 ### Disabled Algorithms
 
-Multiple algorithms are intentionally disabled via both `subtree.yaml` extraction excludes and `OPENSSL_NO_*` defines in the generated `configuration.h`. Attempting to use them — even via the raw `libcrypto` C bindings — will fail to link:
+Multiple algorithms are intentionally disabled via both `vendir.yml` sync excludes and `OPENSSL_NO_*` defines in the generated `configuration.h`. Attempting to use them — even via the raw `libcrypto` C bindings — will fail to link:
 
 | Category | Algorithms | Rationale |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Multiple algorithms are intentionally disabled via both `subtree.yaml` extractio
 | Post-quantum | LMS, ML-DSA, ML-KEM, SLH-DSA | Experimental; increases binary size significantly |
 | Platform-specific | `ec-nistp-64-gcc-128`, `padlockeng` | Require specific compiler or hardware |
 
-Re-enabling an algorithm requires updating both places (subtree excludes and the Configure flag set) and running the full extraction recipe documented in [`Vendor/AGENTS.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Vendor/AGENTS.md). Do not patch one without the other.
+Re-enabling an algorithm requires updating all three places (`vendir.yml` excludes, the `Configure.flags` list in `Sources/VendirSyncLib/Configure.swift`, and the generated defines) and running `swift run VendirSync --regenerate` (see [`Development/Guides/algorithm-selection.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Development/Guides/algorithm-selection.md)).
 
 ### Constant-Time Comparison
 
@@ -108,7 +108,7 @@ Guidance:
 
 Security issues in this package are handled per [`SECURITY.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/SECURITY.md) and the umbrella [21-DOT-DEV security policy](https://github.com/21-DOT-DEV/.github/blob/main/SECURITY.md). Do not open public GitHub issues for suspected vulnerabilities — follow the private disclosure process documented in those files.
 
-Vulnerabilities in upstream OpenSSL itself should be reported directly to [the OpenSSL project](https://openssl-library.org/policies/general-supporting-policies/vulnerabilities/); this package will pick them up via a subtree update once fixed upstream.
+Vulnerabilities in upstream OpenSSL itself should be reported directly to [the OpenSSL project](https://openssl-library.org/policies/general-supporting-policies/vulnerabilities/); this package will pick them up via a vendir sync once fixed upstream.
 
 ## See Also
 

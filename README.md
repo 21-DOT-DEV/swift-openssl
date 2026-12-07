@@ -19,7 +19,7 @@ Modern Swift bindings for [OpenSSL 3.x](https://github.com/openssl/openssl) — 
 
 - **Modern Swift API** for SHA-256 ([FIPS 180-4](https://csrc.nist.gov/publications/detail/fips/180/4/final)), Base64URL ([RFC 4648 §5](https://datatracker.ietf.org/doc/html/rfc4648#section-5)), and RSA PEM ingestion (PKCS#1 / PKCS#8).
 - **Raw `libcrypto` and `libssl` C bindings** for Swift packages that need a full OpenSSL runtime — used by [swift-tor](https://github.com/21-DOT-DEV/swift-tor) for its Tor daemon.
-- **OpenSSL 3.6.2 statically vendored** via [subtree](https://github.com/21-DOT-DEV/subtree) — no system OpenSSL dependency at runtime.
+- **OpenSSL 3.6.2 statically vendored** via [vendir](https://carvel.dev/vendir) — no system OpenSSL dependency at runtime.
 - **Swift 6.1 strict concurrency**, `Sendable` throughout, zero raw `OpaquePointer` leakage in the public API.
 - **Apple platforms + Linux**: macOS 13+, iOS 16+, tvOS 16+, watchOS 9+, visionOS 1+, Ubuntu 22.04+.
 
@@ -82,7 +82,7 @@ Every example in the DocC catalog under [`Sources/OpenSSL/OpenSSL.docc/`](Source
 Bug reports and pull requests are welcome. Start with:
 
 - [AGENTS.md](AGENTS.md) — project architecture, Swift-target boundaries, extraction flow.
-- [Vendor/AGENTS.md](Vendor/AGENTS.md) — OpenSSL subtree sync rules and the Configure regeneration recipe for minor/major bumps.
+- [Sources/VendirSync/README.md](Sources/VendirSync/README.md) — vendir sync rules, the regeneration recipe for upstream bumps, and the configure-generated files reference.
 - [21-DOT-DEV contributing guidelines](https://github.com/21-DOT-DEV/.github/blob/main/CONTRIBUTING.md) — branching and commit conventions.
 
 ## Security

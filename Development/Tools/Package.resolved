@@ -1,0 +1,23 @@
+{
+  "originHash" : "26b869d30f0ce18aa570d54c15dc752aea3eac771a2c8629b815abc543ef210c",
+  "pins" : [
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser",
+      "state" : {
+        "revision" : "cdd0ef3755280949551dc26dee5de9ddeda89f54",
+        "version" : "1.6.2"
+      }
+    },
+    {
+      "identity" : "swift-yaml",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/21-DOT-DEV/swift-yaml",
+      "state" : {
+        "revision" : "473252b018cbf2e5f8d0b51f19af0a23c21592a0"
+      }
+    }
+  ],
+  "version" : 3
+}

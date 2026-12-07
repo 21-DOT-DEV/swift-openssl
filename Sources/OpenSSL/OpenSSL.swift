@@ -94,7 +94,8 @@ public enum SSL {
     /// tell which CVE surface the deployed binary carries.
     ///
     /// The value is deterministic for a given build of this package: it
-    /// reflects the `libcrypto` source vendored via `subtree.yaml` and is
+    /// reflects the `libcrypto` source vendored from upstream OpenSSL by the
+    /// package's vendir-based sync and is
     /// not read from any system-provided OpenSSL library. Across repeated
     /// calls, reference identity of the returned `String` is not
     /// guaranteed, but equality (via `==`) is.

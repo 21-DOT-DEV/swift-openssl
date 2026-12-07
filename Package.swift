@@ -67,9 +67,27 @@ let package = Package(
 
         // MARK: - Test Targets
 
+        .target(
+            name: "OpenSSLVendoredPoCSupport",
+            dependencies: ["libcrypto", "libssl"],
+            path: "Tests/OpenSSLVendoredPoCSupport",
+            cSettings: [
+                .headerSearchPath("../../Sources/libcrypto/include"),
+                .headerSearchPath("../../Sources/libcrypto/internal_include/include"),
+                .headerSearchPath("../../Sources/libcrypto/internal_include"),
+                .headerSearchPath("../../Sources/libcrypto/src"),
+                .headerSearchPath("../../Sources/libssl/src/ssl"),
+                .headerSearchPath("../../Sources/libcrypto/providers/providers/common/include"),
+                .headerSearchPath("../../Sources/libcrypto/providers/providers/implementations/include"),
+                .headerSearchPath("../../Sources/libcrypto/providers/providers/fips/include"),
+                .define("OPENSSL_NO_ASM"),
+                .define("OPENSSL_PIC"),
+                .define("_GNU_SOURCE", .when(platforms: [.linux])),
+            ]
+        ),
         .testTarget(
             name: "OpenSSLTests",
-            dependencies: ["OpenSSL"]
+            dependencies: ["OpenSSL", "OpenSSLVendoredPoCSupport"]
         )
     ] + Target.developmentTargets,
     swiftLanguageModes: [.v6],
@@ -79,12 +97,11 @@ let package = Package(
 extension Package.Dependency {
     /// Development-only dependencies, excluded at tagged releases.
     ///
-    /// When resolved at a tagged release, development tools (subtree sync tooling, etc.)
+    /// When resolved at a tagged release, development tools (documentation plugins, etc.)
     /// are excluded so consumers aren't forced to download them.
     static var developmentDependencies: [Package.Dependency] {
         guard Context.gitInformation?.currentTag == nil else { return [] }
         return [
-            .package(url: "https://github.com/21-DOT-DEV/swift-plugin-subtree.git", exact: "0.0.15"),
             .package(url: "https://github.com/swiftlang/swift-docc-plugin", from: "1.4.6")
         ]
     }

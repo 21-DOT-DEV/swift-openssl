@@ -1,0 +1,9 @@
+extends: existence
+message: "'%s' is a running total for the whole suite; record what this feature added instead, for example '+7 tests'."
+level: error
+ignorecase: true
+tokens:
+  - '(?:^|[^\w+])\d+ tests? (green|passing|pass|passed)'
+  - '(?:^|[^\w+])\d+ (tests|suites) green'
+  - '(?:^|[^\w+])\d+ tests / \d+ suites'
+  - '\d+-test suite'

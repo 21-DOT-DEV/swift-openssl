@@ -5,7 +5,7 @@ OpenSSL source. Replaces the legacy `subtree.yaml` + `swift-plugin-subtree`
 workflow.
 
 > **Status:** Internal to swift-openssl. Planned for extraction into a
-> standalone `swift-vendir` package — see [SWIFT_VENDIR_PLAN.md](../../SWIFT_VENDIR_PLAN.md).
+> standalone `swift-vendir` package.
 >
 > **Platforms:** macOS + Linux only (uses `Process`). The target builds to
 > a no-op stub on iOS/tvOS/watchOS/visionOS so xcodebuild's multi-platform
@@ -16,13 +16,13 @@ workflow.
 Three orchestrated phases on every run:
 
 1. **PreSync** — clones (or refreshes) `.vendir-cache/openssl/` to the ref
-   pinned in [`vendir-upstream.json`](../../vendir-upstream.json), then
+   pinned in [`vendir-upstream.json`](../../scripts/vendir-upstream.json), then
    captures the resulting upstream sha + commit timestamp.
 2. **Vendir sync** — invokes `vendir sync` against
    [`vendir.yml`](../../vendir.yml), which copies filtered subsets of the
    cache into `Sources/libcrypto/` and `Sources/libssl/`.
 3. **Restore** — runs `git checkout HEAD --` against every path listed in
-   [`vendir-preserve.txt`](../../vendir-preserve.txt) (104 files: 100
+   [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) (104 files: 100
    configure-generated artifacts + 4 Placeholder stubs that vendir would
    otherwise wipe).
 
@@ -38,7 +38,7 @@ swift run VendirSync
 
 # Bump upstream version
 $EDITOR vendir.yml                                    # change ref:
-$EDITOR vendir-upstream.json                          # change ref to match
+$EDITOR scripts/vendir-upstream.json                          # change ref to match
 swift run VendirSync                                  # → drift error
 swift run VendirSync --regenerate                     # produces new artifacts
 git diff                                              # review
@@ -77,8 +77,8 @@ End-to-end procedure for going from `openssl-X.Y.Z` to `openssl-A.B.C`:
 ```bash
 # 1. Edit both pin locations
 sed -i.bak 's|openssl-X.Y.Z|openssl-A.B.C|' vendir.yml
-sed -i.bak 's|openssl-X.Y.Z|openssl-A.B.C|' vendir-upstream.json
-rm vendir.yml.bak vendir-upstream.json.bak
+sed -i.bak 's|openssl-X.Y.Z|openssl-A.B.C|' scripts/vendir-upstream.json
+rm vendir.yml.bak scripts/vendir-upstream.json.bak
 
 # 2. Run sync — PreSync re-clones the cache at the new ref;
 #    drift check fires because lastRegenSha != new sha
@@ -107,21 +107,10 @@ new upstream's expectations may need investigation in
 
 ### Modifying the algorithm-disable list
 
-When swift-openssl wants to enable or disable an OpenSSL algorithm:
-
-1. Edit `Configure.flags` in
-   [`Sources/VendirSyncLib/Configure.swift`](../VendirSyncLib/Configure.swift)
-   to add/remove the `no-<alg>` entry.
-2. Update the corresponding `excludePaths` in [`vendir.yml`](../../vendir.yml)
-   if vendor sources for the algorithm should now be included/excluded.
-3. Run `swift run VendirSync --regenerate` to produce updated artifacts.
-4. Run `swift build && swift test`.
-5. Commit all three changes (Configure.swift + vendir.yml + regenerated
-   `Sources/libcrypto/include/openssl/configuration.h`) together.
-
-The Configure flag list, vendir.yml excludePaths, and `OPENSSL_NO_*`
-defines in `configuration.h` are **triple-encoded** — they must stay
-synchronized.
+The procedure lives in
+[`Development/Guides/algorithm-selection.md`](../../Development/Guides/algorithm-selection.md)
+— it is stable operational knowledge consolidated there; this README keeps the
+sync-and-regenerate runbook itself.
 
 ### Adding a new configure-generated file
 
@@ -129,7 +118,7 @@ If a newer OpenSSL release introduces a new `.h.in` or `.c.in` template
 that the build needs:
 
 1. Add its expected post-extraction path to
-   [`vendir-preserve.txt`](../../vendir-preserve.txt) (in the appropriate
+   [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) (in the appropriate
    grouping section).
 2. Run `swift run VendirSync --regenerate`.
 3. Verify the new file appears under `Sources/libcrypto/`.
@@ -158,8 +147,8 @@ no parallel hash snapshot file is maintained.
 | File | Owner | Lifecycle |
 |---|---|---|
 | [`vendir.yml`](../../vendir.yml) | vendir CLI | Hand-edited on bumps. Read by `vendir sync` directly. |
-| [`vendir-upstream.json`](../../vendir-upstream.json) | VendirSync | `url`/`ref` hand-edited on bumps. `sha`, `committedAt`, `committedAtEpoch`, `lastRegenSha` machine-written. |
-| [`vendir-preserve.txt`](../../vendir-preserve.txt) | Hand-curated | Adjusted only when upstream's generated set changes (rare). |
+| [`vendir-upstream.json`](../../scripts/vendir-upstream.json) | VendirSync | `url`/`ref` hand-edited on bumps. `sha`, `committedAt`, `committedAtEpoch`, `lastRegenSha` machine-written. |
+| [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) | Hand-curated | Adjusted only when upstream's generated set changes (rare). |
 | `vendir.lock.yml` | vendir CLI | Auto-generated, gitignored. Information-free under `directory:` source — real provenance lives in `vendir-upstream.json`. |
 | `.vendir-cache/openssl/` | PreSync | Gitignored. Single shallow clone reused by all `directory:` sources in vendir.yml. |
 
@@ -238,7 +227,29 @@ stub for the pattern.
 ## Related docs
 
 - [`vendir.yml`](../../vendir.yml) — declarative vendoring config (read by vendir).
-- [`Vendor/AGENTS.md`](../../Vendor/AGENTS.md) — legacy subtree procedures (planned for retirement once subtree is fully removed).
+- [`AGENTS.md`](../../AGENTS.md) — repository-level extraction flow, bump tiering, and vendored-tree boundary rules.
 - [`Sources/AGENTS.md`](../AGENTS.md) — Swift target boundaries.
-- [`SWIFT_VENDIR_PLAN.md`](../../SWIFT_VENDIR_PLAN.md) — future extraction into a standalone `swift-vendir` package.
 - [Carvel vendir docs](https://carvel.dev/vendir/docs/v0.45.x/) — upstream tool documentation.
+
+## Configure-generated files (live under `Sources/libcrypto/`)
+
+These files do NOT exist in the upstream tree — they are generated by
+OpenSSL's Perl-based Configure + `make build_all_generated`, run by
+`swift run VendirSync --regenerate` against the `.vendir-cache/` checkout,
+and restored on every sync via `scripts/vendir-preserve.txt`:
+
+- `Sources/libcrypto/include/openssl/configuration.h` — build configuration + `OPENSSL_NO_*` defines
+- `Sources/libcrypto/include/openssl/*.h` — headers generated from `.h.in` templates (`cmp.h`, `ssl.h`, `asn1.h`, `bio.h`, `x509.h`, etc.)
+- `Sources/libcrypto/src/crypto/buildinf.h` — build info (compiler, date, platform)
+- `Sources/libcrypto/providers/providers/fips/include/fips/fipsindicator.h` — FIPS indicator macros
+- Generated `.c` files under `providers/` — produced from `.c.in` templates
+
+**Never commit Configure outputs anywhere but `Sources/libcrypto/`.**
+
+## Inspecting the full upstream tree
+
+The complete upstream source — including internal headers the sync excludes —
+is recreated at the pinned ref in `.vendir-cache/openssl/` on every sync run
+(the directory is gitignored). This replaces the legacy `Vendor/openssl`
+mirror, which was removed in 2026-12: a frozen copy goes stale at the next
+pin bump, while the cache is always re-prefetched at the current one.
