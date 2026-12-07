@@ -1,4 +1,5 @@
 .build/
+Development/Tools/.build/
 .swiftpm/
 *.xcodeproj/
 .git/

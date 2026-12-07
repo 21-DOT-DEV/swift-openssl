@@ -4,7 +4,8 @@ This directory contains SwiftPM test targets using **Swift Testing** (`import Te
 
 ## Test targets
 
-- `OpenSSLTests` — tests for the `OpenSSL` Swift API (SHA256, Base64URL, RSA key parsing). Manually maintained.
+- `OpenSSLTests` — tests for the `OpenSSL` Swift API (SHA256, Base64URL, RSA key parsing) plus vendored-defect reproduction PoCs. Manually maintained.
+- `OpenSSLVendoredPoCSupport` — C-only test support target (not a library product) used by the vendored-defect PoCs to drive raw `libcrypto`/`libssl` APIs and, where necessary for `SSL_trace` state setup, internal OpenSSL headers. Do not expose it as a product or use it as a model for public API design.
 
 ## Test vector backlog (Phase 2+)
 

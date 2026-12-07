@@ -20,27 +20,22 @@ Sources/libssl/include/Placeholder.h        linguist-vendored=false
 
 # Configure-generated headers (not in upstream; produced by ./Configure + make build_all_generated)
 Sources/libcrypto/include/openssl/configuration.h               linguist-generated
-Sources/libcrypto/internal_include/crypto/buildinf.h            linguist-generated
+Sources/libcrypto/src/crypto/buildinf.h                        linguist-generated
 Sources/libcrypto/providers/providers/fips/include/fips/fipsindicator.h linguist-generated
 
 # Vendor/development directories
-Vendor/**                   export-ignore linguist-vendored
 .build/**                   export-ignore linguist-vendored
 .build_custom/**            export-ignore linguist-vendored
 .github/**                  export-ignore linguist-vendored
 .vscode/**                  export-ignore linguist-vendored
 .swiftpm/**                 export-ignore linguist-vendored
-.specify/**                 export-ignore linguist-vendored
-.windsurf/**                export-ignore linguist-vendored
-specs/**                    export-ignore linguist-vendored
 
 # CI/CD and tooling configs
 Dockerfile                  export-ignore
 .dockerignore               export-ignore
-subtree.yaml                export-ignore
-
-# Development documentation
-libcrypto-build-mapping.md  export-ignore
+Development/**              export-ignore linguist-vendored
+.vale.ini                   export-ignore
+.vale/**                    export-ignore linguist-vendored
 
 # Git and editor files
 .gitignore                  export-ignore

@@ -6,7 +6,7 @@
 #   1. Configure-generated artifacts — produced by upstream OpenSSL's Perl
 #      `Configure` script + `make build_all_generated` from `.h.in` and
 #      `.c.in` templates. NOT in upstream git tree. Regenerate via the
-#      recipe in Vendor/AGENTS.md when upstream bumps a template.
+#      recipe in Sources/VendirSync/README.md when upstream bumps a template.
 #   2. Project-local stubs — `Placeholder.{h,c}` files committed so SwiftPM
 #      sees non-empty targets before any sync.
 #
@@ -14,7 +14,7 @@
 # survivors, excluding `.DS_Store`, hand-written `Sources/AGENTS.md`, and
 # `Sources/OpenSSL/**` (Swift sources + DocC).
 
-# === Generated public headers (from Vendor/openssl/include/openssl/*.h.in) ===
+# === Generated public headers (from upstream include/openssl/*.h.in templates) ===
 Sources/libcrypto/include/openssl/asn1.h
 Sources/libcrypto/include/openssl/asn1t.h
 Sources/libcrypto/include/openssl/bio.h
