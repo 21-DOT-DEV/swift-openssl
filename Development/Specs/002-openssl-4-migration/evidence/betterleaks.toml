@@ -1,0 +1,101 @@
+betterleaksMinVersion = "1.10.1"
+
+# Scan only the migration evidence-bearing paths. This intentionally replaces
+# the broader built-in prefilter: canonical evidence is small, and binary-looking
+# input inside that scope must not be exempt from the secret tripwire.
+prefilter = '''
+!matchesAny(attributes["path"], [
+  `(^|/)Development/Specs/002-openssl-4-migration/evidence(?:/|$)`,
+  `(^|/)Tests/VendirSyncLibTests(?:/|$)`,
+  `(^|/)scripts/openssl-release-keys\.asc$`,
+  `(^|/)Development/Fixtures/three-product-consumer(?:/|$)`
+])
+'''
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "evidence-armored-private-key"
+description = "Armored private-key block header"
+regex = '''(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[ A-Z0-9]*-----'''
+keywords = ["private key"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-ssh2-encrypted-private-key"
+description = "SSH2 encrypted private-key block header"
+regex = '''(?i)----[ ]BEGIN[ ]SSH2[ ]ENCRYPTED[ ]PRIVATE[ ]KEY[ ]----'''
+keywords = ["ssh2 encrypted private key"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-age-secret-key"
+description = "age secret key"
+regex = '''(?i)AGE-SECRET-KEY-1[A-Z0-9]+'''
+keywords = ["age-secret-key-1"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-putty-private-key"
+description = "PuTTY private-key file header"
+regex = '''(?i)PuTTY-User-Key-File-[23]:'''
+keywords = ["putty-user-key-file-"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-generic-secret-assignment"
+description = "Generic secret, token, key, or password assignment"
+regex = '''(?i)(?:api[_-]?(?:key|secret|token)|access[_-]?(?:key|token)|auth[_-]?token|secret[_-]?(?:access[_-]?)?key|client[_-]?secret|token|secret|password|passwd|pwd)[[:space:]]*[:=][[:space:]]*["']?([a-z0-9_./+=!@#$%&*?-]{16,})'''
+keywords = ["key", "token", "secret", "password", "passwd", "pwd"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-github-token"
+description = "GitHub token"
+regex = '''(?i)(gh[opsur]_[a-z0-9]{20,})'''
+keywords = ["gh"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-github-fine-grained-token"
+description = "GitHub fine-grained personal access token"
+regex = '''(?i)(github_pat_[a-z0-9_]{20,})'''
+keywords = ["github_pat_"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-gitlab-token"
+description = "GitLab personal access token"
+regex = '''(?i)(glpat-[a-z0-9_-]{20,})'''
+keywords = ["glpat-"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-legacy-sk-token"
+description = "Legacy generic high-entropy sk token"
+regex = '''(?i)(?:^|[^[:alnum:]])(sk-[a-z0-9_-]{20,})'''
+filter = '''entropy(finding.secret) <= 3.8'''
+keywords = ["sk-"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-slack-token"
+description = "Slack token"
+regex = '''(?i)(xox[baprs]-[a-z0-9-]{10,})'''
+keywords = ["xox"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-aws-access-key"
+description = "AWS access key identifier shape"
+regex = '''(?i)(?:^|[^[:alnum:]])((?:akia|asia)[0-9a-z]{16})(?:[^[:alnum:]]|$)'''
+keywords = ["akia", "asia"]
+confidence = "high"
+
+[[rules]]
+id = "evidence-jwt"
+description = "JSON Web Token shape"
+regex = '''(?i)(eyj[a-z0-9_-]{10,}\.[a-z0-9_-]{10,}\.[a-z0-9_-]{10,})'''
+keywords = ["eyj"]
+confidence = "high"
