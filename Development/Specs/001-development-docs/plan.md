@@ -2,8 +2,8 @@
 feature: 001
 title: Planning artifacts consolidated under Development/ with a checked, self-contained workflow
 phase: null
-status: In Progress
-updated: 2026-12-05
+status: Implemented
+updated: 2026-12-15
 adrs: [0004]
 ---
 
@@ -20,6 +20,8 @@ Requirements and user-facing behavior: [spec.md](./spec.md). Ordered work:
 [tasks.md](./tasks.md). Evidence, lineage, and the ADR candidate sweep:
 [research.md](./research.md). Produces
 [ADR 0004](../../ADRs/0004-planning-artifacts-consolidated-under-development.md).
+Outstanding verification at merge, unticked in §5: the clean-worktree repeat
+of the documentation checks (SC-008) and the final convergence audit (T016).
 
 ## Technical Context
 
@@ -139,7 +141,7 @@ and their content survives in git history.
 - [ ] The documentation checks repeat green in a clean worktree (SC-008)
 - [ ] The final convergence audit classifies every finding as missing,
       partial, contradicting, or unrequested — each resolved or documented
-- [ ] `status:` flips to `Implemented` at merge — the field records a
+- [x] `status:` flips to `Implemented` at merge — the field records a
       repository fact, not a claim about checks
 
 ## Risks
