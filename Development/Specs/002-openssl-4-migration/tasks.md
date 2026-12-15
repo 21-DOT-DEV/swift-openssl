@@ -7,17 +7,18 @@ Ordered by dependency: governance first, the runbook foundation second, the
 pipeline proven against the known-good 3.6.2 backend third — with the
 `swift-tor` consumer-validation job opening that wave because the proof's
 consumer-visible decisions are validated end-to-end by it — retirement and
-feature governance fourth, validation depth fifth, the atomic
-migration sixth, automation last and spike-gated. `[P]` marks tasks
+feature governance fourth, validation depth fifth, and the atomic
+migration last. `[P]` marks tasks
 independent of their wave-mates. Task numbers are stable identifiers,
 not execution order — T012 heads Phase 2 ahead of lower-numbered tasks.
 
 ## Phase 0 — Specification and governance
 
-- [ ] T001 Author this specification —
+- [x] T001 Author this specification —
       `Development/Specs/002-openssl-4-migration/{plan,spec,research,tasks}.md` —
       validated with the checker before any implementation. Enabling work.
-- [ ] T002 Constitutional amendment, part one: the vendoring-procedure
+      Result: specification authored and validated with the checker.
+- [x] T002 Constitutional amendment, part one: the vendoring-procedure
       requirements are rewritten for the plain-command runbook with explicit
       transitional language covering *both* transitions — the backend-version
       wording continues to describe 3.x for as long as `main` vends it, and
@@ -27,6 +28,10 @@ not execution order — T012 heads Phase 2 ahead of lower-numbered tasks.
       process is part of the deliverable: the semantic-version bump the
       change warrants and the Version History entry recording it.
       `Development/constitution.md`
+      Result: vendoring-procedure requirements rewritten for the
+      plain-command runbook with the transition notice covering both
+      transitions; amended as 1.2.0 — materially expanded guidance, the
+      same class of change as 1.1.0 — with the Version History entry.
 
 **Checkpoint:** amendment part one is merged, and the charter never
 contradicts the vendored content.
@@ -45,19 +50,61 @@ contradicts the vendored content.
       source rather than copying prose — plus the OpenSSL release public key
       committed and fingerprint-checked, imported from upstream's published
       key distribution (`https://openssl-library.org/source/pubkeys.asc`
-      — the canonical endpoint, per research §4) so the per-run freshness
-      comparison has a stable channel,
+      — the canonical endpoint, per research §4) so future reviewed key
+      refreshes import from the same stable channel,
       replacing the provenance role of
-      `scripts/vendir-upstream.json`. Tag and upstream commit are recorded
-      as informational references only, since the archive signature covers
+      `scripts/vendir-upstream.json`. Which primary the pin trusts is a
+      measured fact, not a choice: 3.6.2 was signed directly by the
+      predecessor primary (`BA5473A2B0587B07FB27CF2D216094DFD0CB81EF`,
+      expired 2026-09) — before the current primary existed — so the
+      pinned fingerprint is the predecessor's and the committed
+      certificate is its, while the current primary enters only the
+      known-primaries list, untrusted, exactly the ahead-of-use
+      acknowledgment the list exists for. And this first pin is not a
+      re-verification: the leniency that passes expired-signer
+      re-verification rests on a previously adopted hash binding the
+      bytes, no adoption exists yet, and the signer expired before the
+      pin is written — the candidate-first-seen-after-expiry case FR-007
+      closes procedurally — so the pin is hand-authored under the
+      constitution's documented-exception discipline, with the evidence
+      recorded in the pin's commit message and the pull request: the
+      archive signature verifying good
+      against the predecessor (consistency evidence that these bytes are
+      what the key signed inside its validity window), and a full-tree
+      comparison of the extracted archive against the upstream commit
+      `scripts/vendir-upstream.json` already records — a reference the
+      repository's own history has carried since the subtree pull of
+      2026-04-19, whose commit names that upstream commit and whose
+      content is its tree, landed while that key was valid,
+      so the repository itself is the adoption-era witness. The
+      comparison covers the full extracted tree, never only the vendored
+      subset, because the archive's build scripts execute during
+      generation without being vendored. The upstream commit reference is
+      load-bearing evidence for exactly this bootstrap rather than
+      informational color, and it is re-justified or dropped once the
+      first signature-verified pin exists. The committed key file carries
+      exactly
+      that one certificate, so the isolated verification keyring and the
+      committed key are the same single-key object; the pin file
+      additionally records the other primary fingerprints upstream's
+      distribution already publishes — the known-primaries list whose
+      comparison semantics are FR-007's — never repeating the pinned
+      fingerprint, validated by the same strict per-field release-shape
+      allowlist as every other value, and granting no trust by existing:
+      its initial entries are acceptable from the same channel as the key
+      itself precisely because being listed authorizes nothing. Tag is
+      recorded
+      as an informational reference only, since the archive signature
+      covers
       the tarball, not git refs. The format is non-executable data
       (JSON or TOML, not shell-sourceable env) *and* every value is
       validated against a strict per-field release-shape allowlist before
       use — storage format alone does not protect the shell blocks the
       values are later interpolated into, so consumption passes them as
       separate arguments with no `eval` and no unquoted expansion.
-      Automation writes upstream-controlled strings into this file, and it
-      must never become a code path. `scripts/openssl-upstream.json` (or
+      Upstream-controlled strings pass through this file — version strings
+      and hashes copied from release artifacts — and it must never become
+      a code path. `scripts/openssl-upstream.json` (or
       the format implementation selects), `scripts/openssl-release-key.asc`
       (FR-007, FR-008)
 - [ ] T004 Vendoring runbook guide: the complete documented pipeline —
@@ -68,17 +115,25 @@ contradicts the vendored content.
       isolated `GNUPGHOME` containing only the committed key with strict
       `--status-fd` parsing — `VALIDSIG` must match the pinned primary-key
       fingerprint *in its primary-key field* (the final field), never its
-      first: upstream signs releases with a subkey, so the first field
-      carries the signing subkey's fingerprint and matching it against the
-      pinned primary rejects every legitimate release. The verification
+      first: upstream's current release stream signs with a subkey, so
+      the first field carries the signing subkey's fingerprint and
+      matching it against the pinned primary rejects every legitimate
+      current-stream candidate — the pinned 3.6.2 is the primary-signed
+      exception whose two fields coincide, which is exactly why the
+      final-field match, correct for both shapes, is the rule. The verification
       semantics themselves — the acceptance criterion, the
       pin-versus-candidate split, the expiry and revocation handling, the
-      `gpgv` exclusion, and the freshness-comparison remedies — are
+      `gpgv` exclusion, and the key-distribution comparison with its
+      rotation and revocation-refresh remedies — are
       FR-007's, cited here rather than restated; the runbook documents
       them in full, including the four status tokens
       `EXPKEYSIG`/`KEYEXPIRED`/`REVKEYSIG`/`KEYREVOKED`, handled as FR-007
       directs for pin versus candidate;
-      match the pinned SHA-256; remove any prior
+      match the pinned SHA-256; list the archive's entries before
+      extraction and refuse on any absolute path, any `..` component,
+      or any entry neither a regular file nor a directory — links
+      included — because the signature establishes authorship of the
+      archive, never the shape of its entries; remove any prior
       `.vendir-cache/openssl` (or assert it absent) before extraction, then
       extract into it — already gitignored, already the exact location the
       committed `vendir.yml` `directory.path` names, so the copying
@@ -101,9 +156,9 @@ contradicts the vendored content.
       they are no longer needed); build; test — written as copy-pasteable
       commands reading the
       machine-readable flags file, with each step one mechanically
-      extractable fenced block so automation executes the same bytes a
-      human pastes rather than a re-encoding, the 3.6.2 pin as the worked
-      example, including the explicit warning about what the
+      extractable fenced block so the reproduction gate executes the same
+      bytes a human pastes rather than a re-encoding, the 3.6.2 pin as the
+      worked example, including the explicit warning about what the
       validation-tree proxy does not certify, documenting that
       `vendir.yml`'s `excludePaths` must stay aligned with the flag set —
       the third leg of the encoding ADR 0003 names — and documenting the
@@ -111,14 +166,62 @@ contradicts the vendored content.
       the input is a release nobody has pinned yet, the signature is what
       authorizes it as a candidate, the archive hash is computed locally
       and *proposed* for adoption, and the version metadata binding is
-      checked, exactly as FR-008 distinguishes the two moments. Because
+      checked, exactly as FR-008 distinguishes the two moments. Every
+      input the candidate flow resolves at run time — the archive source,
+      the verification keyring's content, the published key-distribution
+      endpoint, and the pin metadata the candidate is evaluated against,
+      whose fingerprints and versions the fixtures can never share with
+      the committed pin — is read from a documented file or variable
+      rather than embedded in the commands, because the controlled-input
+      verification matrix injects its fixtures at exactly those points
+      without altering a byte of the extracted blocks. The
+      candidate variant also carries the acceptance audits as their own
+      copy-pasteable steps: the key-distribution comparison of FR-007
+      before any candidate
+      acceptance — the pinned primary's certificate fingerprints, validity
+      windows, and revocation state against what upstream publishes about
+      that key, the published primary set required to equal the pinned
+      primary plus the pin file's known-primaries list exactly, appearance
+      and disappearance both stopping acceptance, and the whole comparison
+      failing closed on an unavailable or unparsable distribution,
+      the published material inspected read-only so the verification
+      keyring never gains unreviewed keys — and standing as its own
+      designated extractable unit rather than only a step inside the
+      candidate-variant section, because the scheduled monitor executes
+      the comparison alone between human-performed updates. The remedy the
+      comparison points at is documented with the same mechanical care as
+      the detection: the human-reviewed key refresh is its own
+      copy-pasteable sequence — the published distribution inspected
+      read-only, the divergence identified exactly (new subkey, advanced
+      validity, revocation state), the refreshed certificate verified
+      mechanically against the pinned primary-key fingerprint before any
+      import, because a certificate that does not chain to the pinned
+      primary is not a refresh at all but the deliberate primary pin
+      change the maintainer decides separately — so the sole authorization
+      path for new key material is never improvised at the moment it
+      matters most; and
+      the divergence audits of FR-013, for which an update is the only
+      moment they can run: the base-versus-candidate
+      pre-filter inventory comparison classifying every file upstream
+      newly publishes within the selection's scope as copied or
+      intentionally excluded, an unclassified file stopping acceptance,
+      and the algorithm-surface diff between pin and candidate, whose
+      divergence receives a documented human decision rather than drifting
+      in with an otherwise routine update. Because
       the guide carries more command blocks than any one consumer executes
-      — prerequisites, the validation tree, the candidate variant — each
-      flow lives in its own designated section whose fenced blocks, in
-      order, are that flow's extraction contract: the pinned-reproduction
-      section is what the reproduction gate (T008) executes, the
-      candidate-variant section is what a human performing an update and
-      the automation's read job (T020) execute, and narrative blocks are
+      — prerequisites, the validation tree, the candidate variant — the
+      designated section is the atomic unit of extraction, and a flow's
+      extraction contract is an ordered composition of sections rather
+      than any single one, so a unit two consumers share exists exactly
+      once: the pinned-reproduction contract composes the prerequisites
+      section and the pinned-reproduction section, which is what the
+      reproduction gate (T008) executes; the candidate-variant contract
+      composes prerequisites, the key-distribution comparison section,
+      and the candidate-variant section, which is what a human performing
+      an update executes; the monitor (T023) composes the comparison
+      section with whatever prerequisite sections its execution requires —
+      whole sections, never fragments, however finely the guide sections
+      them — and narrative blocks are
       documentation, never extracted — the selection
       mechanism is structural rather than a fragile marker convention.
       Prerequisites compose rather than duplicate: one shared prerequisites
@@ -129,7 +232,7 @@ contradicts the vendored content.
       contract execute in order in a single shell session of one named
       dialect, since `GNUPGHOME`, `SOURCE_DATE_EPOCH`, and the cache path
       are shell state that must survive across block boundaries.
-      `Development/Guides/vendoring.md` (FR-006, FR-007, FR-008)
+      `Development/Guides/vendoring.md` (FR-006, FR-007, FR-008, FR-013)
 - [ ] T005 [P] `.gitattributes` diff ergonomics: `linguist-generated` for
       vendored trees and configure-generated artifacts so mechanical churn
       collapses in pull-request review. `.gitattributes`
@@ -150,10 +253,7 @@ and documented; nothing about the pipeline lives only in someone's head.
       visible decisions are validated end-to-end by this job, so it lands
       first); wired to run on pull requests whose diff touches the
       vendored trees or the build manifest, with `contents: read` as its
-      only permission since it executes third-party code. The workflow
-      declares a `workflow_dispatch` trigger from the start — a run cannot
-      be dispatched onto a ref without one, and the update automation's
-      dispatch design (T020) depends on it.
+      only permission since it executes third-party code.
       `.github/workflows/downstream-swift-tor.yml` (verifies FR-011)
 - [ ] T006 Platform-fact probe tests, written and seen failing first.
       Prerequisite inside this task: the Linux container build currently
@@ -270,9 +370,6 @@ and documented; nothing about the pipeline lives only in someone's head.
       exclusion drift must fail the mapping assertion, and a copier binary
       whose hash does not match the pin must be refused before it copies
       anything.
-      The workflow declares a `workflow_dispatch` trigger from the start —
-      a run cannot be dispatched onto a ref without one, and the update
-      automation's mandatory backstop dispatch (T020) depends on it.
       `.github/workflows/vendoring-reproduction.yml`
       (verifies FR-006, FR-007, FR-008)
 
@@ -297,8 +394,9 @@ constitution: documented implications, the review window, and the
       `vendir.yml`'s header documents the `swift run VendirSync` two-step
       and names a `scripts/vendir-upstream.lock.json` that never existed,
       the `.gitignore` comment describes the dead lock-provenance
-      arrangement, and `.github/AGENTS.md` asserts the retired drift check
-      is what future polling should ride — the header rewrite is comment
+      arrangement, and `.github/AGENTS.md` still describes the retired
+      drift check in the present tense as what verifies sync state — the
+      header rewrite is comment
       maintenance on the surviving copier configuration, not the exclusion
       change T007 fences — and revise or supersede ADR 0002 and ADR
       0003, which name the retired machinery — including retiring the
@@ -354,17 +452,189 @@ migration executes it.
       upstream's suite actually executed with the evidence artifact
       recorded, real timing measured, and the documented tiering finalized
       in the runbook (full suite for minor/major, the measured-cost choice
-      for patch automation). `Development/Guides/vendoring.md` (verifies
+      for patch updates). `Development/Guides/vendoring.md` (verifies
       FR-010)
 - [ ] T013 [P] Vector coverage audit for migration-exercised primitives:
       identify which primitives the package's API exercises that change
       behavior-relevant code paths in 4.x (HPKE's defect family is the
       known case), add published-vector coverage for those.
       `Tests/OpenSSLTests/`
+- [ ] T022 [P] Candidate-flow controlled-input verification: the runbook's
+      candidate-variant contract exercised end-to-end against controlled
+      inputs before the migration trusts it with a real update. Fixtures
+      are injected through the guide's documented override points — the
+      archive source, the verification keyring, and the published key
+      distribution are inputs the command blocks read, never hard-coded
+      live-upstream endpoints — because the matrix must run the same
+      mechanically extracted bytes a human pastes against fixtures rather
+      than re-encoding the commands or depending on the live network.
+      Throwaway OpenPGP keys generated in scratch: an unexpired control,
+      an expired signer, and a revoked signer in both compromise and
+      retirement shapes — each state exercised at both levels, the
+      signing subkey's own and the certifying primary's alike, because
+      strict parsing must surface an expired or revoked primary through
+      the same tokens and a matrix varying only the subkey would pass a
+      verifier blind to primary-level state — every fixture primary
+      certifying a signing
+      subkey and every controlled signature made by that subkey, never
+      the primary itself, because upstream's current release stream signs
+      with subkeys — the pinned 3.6.2 primary-signed — and a
+      primary-signed fixture leaves the valid-signature report's first
+      and final fields identical, so a verifier reading the wrong field
+      would pass the whole matrix and then reject every real
+      current-stream release;
+      controlled archives signed by each — the archive the unexpired
+      control signs being the positive control the whole matrix
+      calibrates against: validly signed, correctly labeled, strictly
+      newer, it passes verification and reaches exactly the proposed-hash
+      adoption point FR-008 describes and nothing further, because a
+      green path never exercised leaves open that the flow simply refuses
+      everything; and a
+      validly signed archive whose `VERSION.dat` version differs from the
+      release label it is fetched as. A structurally malicious archive — entries with absolute paths,
+      `..` components, or link types — is refused at the entry-listing
+      step before extraction begins. Every rejection case is refused
+      before any vendored write occurs — the expired signer, crucially,
+      signed with an asserted creation timestamp *inside* the key's
+      validity window while verification happens after its expiry,
+      because FR-007's no-temporal-leniency rule exists exactly for
+      signer-asserted timestamps and a fixture signed after expiry would
+      test nothing — plus the revoked signers, the version-mismatched
+      archive, and a bad signature or wrong key. The acceptance-side
+      asymmetry is proven green in the same matrix: re-verifying an
+      adopted pin whose signer has since expired or been revoked — at
+      either level, the subkey's or the primary's — still
+      passes, the `EXPKEYSIG`/`REVKEYSIG` reports read as context exactly
+      as FR-007 directs — a verifier implemented naively on token absence
+      bricks every pin after routine rotation, so that pass case is the
+      one the matrix exists to protect. The key-distribution comparison
+      is exercised in both directions and at every boundary: the passing
+      fixture is a distribution in exactly the shape upstream really
+      serves — multiple primaries, the pinned one current alongside the
+      list's retired predecessors — because a positive control testing a
+      single-certificate fantasy certifies a comparison that would halt
+      on its first contact with reality; and the inverted bootstrap
+      shape passes just the same — the pinned primary expired with the
+      current primary present only as a list entry — because that is the
+      real state the comparison runs against for the entire pre-migration
+      window, and a matrix certifying only the post-rotation shape would
+      bless a comparison that fails its first months of production; a diverging pinned-certificate
+      state stops acceptance pending the reviewed refresh, an unknown
+      primary's appearance stops acceptance as primary rotation, a listed
+      primary's disappearance stops it just the same — the set-equality
+      rule has no silent direction — an unavailable or unparsable
+      distribution stops acceptance exactly as divergence does, and the
+      verification keyring is byte-for-byte unchanged after the comparison
+      runs, since importing published material into it would bypass the
+      reviewed-refresh discipline entirely. The divergence audits are
+      exercised with equal force: a controlled upstream tree publishing a
+      new in-scope source file outside the committed selection stops
+      acceptance unclassified, while one whose only new files are
+      outside the structural scope entirely — documentation, build
+      metadata, upstream's own test tree, none of which the selection's
+      subtrees draw from — passes, because scope discipline is what keeps
+      the loud failure a signal. The boundary cases are exercised with
+      the same force, because they are where a silent drop would hide:
+      a test-named source inside a covered subtree matching the committed
+      exclusion patterns passes as intentionally excluded — the patterns
+      are the exclusion record — while one matching no exclusion stops
+      acceptance unclassified whatever its name, since treating any
+      source file as categorically out of scope would bless exactly the
+      silent drop the audit exists to catch; and the algorithm-surface diff has its cases across every
+      layer — an unchanged surface passes; a changed option declaration
+      stops acceptance, crucially the addition of a new default-on
+      disablable, which is FR-013's named hazard and which no other layer
+      can catch: it adds a declaration while leaving defaults, cascades,
+      and the generated macro set untouched, since an algorithm enabled
+      in both trees defines no `OPENSSL_NO_*` anywhere; a movement in the
+      `%deprecated_disablables` registry stops acceptance, an option
+      becoming a tolerated no-op being a semantic change wearing no
+      semantic clothes; a semantic textual delta stops acceptance (a
+      flipped `%disabled` default or moved `@disable_cascades` edge with
+      option declarations byte-identical, the shape a
+      declarations-only diff would certify green); and an
+      `OPENSSL_NO_*`-only macro drift stops acceptance through the
+      effective layer. A pin file whose upstream-controlled fields carry
+      shell metacharacters is validated or refused without any command
+      execution — the proof the pin file never becomes a code path. The
+      documented refresh sequence is exercised with the same force:
+      rotated material chaining to the fixture primary — a new subkey or
+      advanced validity under the same primary fingerprint — passes the
+      chain verification, while material under a foreign primary is
+      refused before any import, because that is the deliberate pin
+      change no routine refresh may absorb. The revocation direction of
+      the refresh is exercised for its mechanical parts exactly: a
+      refreshed certificate chaining to the pinned primary and carrying a
+      revocation passes chain verification and imports — revocation
+      travels inside the key material, so the refresh importing it is the
+      design, not a failure — after which candidates signed by the
+      revoked material fail closed; the human re-pin-or-exception
+      decision beyond that point is judgment no matrix can assert. And a
+      validly signed, correctly labeled archive whose version is older
+      than the pin it would succeed is refused before adoption, the
+      downgrade case FR-008 names. The
+      matrix executes in continuous integration against the guide's
+      candidate-variant contract — the same mechanically extracted blocks
+      a human pastes, composed exactly as the guide's extraction contract
+      composes them for that flow — never a re-encoded harness that could certify
+      behavior the documented commands do not have.
+      `.github/workflows/vendoring-reproduction.yml` or the harness
+      implementation selects (verifies FR-007, FR-008, FR-013)
+- [ ] T023 [P] Scheduled keyring-freshness monitor: a continuous-integration
+      workflow on a daily cadence executing the runbook's documented
+      key-distribution comparison — the committed release key against
+      upstream's published key distribution, scoped exactly as FR-007
+      specifies — failing loudly on divergence, on an unavailable or
+      unparsable distribution, and on any change to the published primary
+      set, appearance or disappearance alike. Daily because the threat it
+      watches is measured in hours while the guaranteed detection points
+      — human-performed updates — ride upstream's two-month patch
+      cadence: a read-only job costing seconds of continuous-integration
+      time has no business accepting a week of avoidable exposure. The
+      schedule is documented best-effort — runs can be delayed or dropped,
+      silently disabled in documented shapes — so days are the *expected*
+      latency, while the worst case stays bounded only by the next
+      human-performed update: exactly why the per-update comparison of
+      FR-007 remains the guaranteed floor regardless. The comparison it executes is the
+      guide's documented comparison step, mechanically extracted with the
+      same machinery the reproduction gate uses — never a re-encoded
+      copy, so the alarm proves the same commands the runbook teaches —
+      and the guide therefore carries the comparison as its own designated
+      extractable unit, shared by the candidate-variant flow and this
+      monitor. The job holds `contents: read` as its only permission,
+      executes no upstream code, writes nothing, and opens no pull
+      requests — an alarm, not automation: its red run is the
+      human-attention event that starts the review whose remedies FR-007
+      divides — refreshed key material, an updated known-primaries list,
+      or the deliberate pin change. Loud has a named recipient: the
+      platform delivers scheduled-workflow failure notifications to
+      whoever last modified the schedule, so landing includes confirming
+      that notification path reaches a maintainer who acts on it — a red
+      run nobody is notified of is exactly the silence this monitor
+      exists to prevent. Landing
+      it includes observing at least one real scheduled execution, because
+      a schedule that never fires is indistinguishable from a passing
+      monitor and silence must never be mistaken for health — and,
+      symmetrically, an induced-divergence execution of the actual
+      monitor workflow producing a visibly failed run: the comparison's
+      negative cases in T022 exercise it inside the candidate-variant
+      composition only, so the monitor's own composition — its section
+      selection, its prerequisites, its nonzero-exit propagation into a
+      red run — is proven here against a fixture distribution rather
+      than assumed, since an alarm never observed red is no more proven
+      than one never observed green.
+      `.github/workflows/keyring-freshness.yml` or the workflow file
+      implementation selects (verifies FR-014)
 
 **Checkpoint:** all three validation layers exist and are green against the
-current backend; the migration inherits them rather than inventing them
-under pressure.
+current backend, and the candidate-flow verification matrix proves the
+runbook's update contract against controlled inputs; the migration
+inherits them rather than inventing them under pressure. The
+keyring-freshness monitor is deliberately no part of this gate: the
+migration never uses it, its structural comparison watches only the
+pinned primary — blind to the switch-target key for the entire
+pre-migration window — and its own landing criterion in T023 already
+requires observing a real scheduled execution.
 
 ## Phase 6 — The atomic migration
 
@@ -375,9 +645,42 @@ under pressure.
 - [ ] T015 The atomic replacement: pin bump to 4.1.1, verified runbook
       execution, vendored trees replaced in mechanical commits structured
       per the review map — verification inputs, mechanical vendored churn,
-      and handwritten repair strictly separated. `vendir.yml`,
+      and handwritten repair strictly separated. The replacement carries
+      the trust-anchor switch as a specified step, because 4.1.1 is
+      signed under the current primary while the committed pin trusts
+      the predecessor — the candidate correctly fails closed until the
+      switch lands. The switch is the deliberate pin change FR-007
+      reserves for primary rotation, and it is its own commit ahead of
+      the pin bump: the pinned fingerprint moves to the current primary,
+      the predecessor joins the known-primaries list in its place, and
+      the committed key file is replaced with the current primary's
+      certificate — key file and pin metadata in the same commit, because
+      the freshness monitor reads both and a split change turns the
+      alarm red on the project's own commit. The evidence authorizing
+      the switch is recorded in the commit: the cross-certification
+      verified in a scratch inspection keyring used for that check alone
+      — the current primary carries a certification made by the pinned
+      predecessor inside its validity window, measured present in the
+      published distribution — while the isolated verification keyring
+      keeps holding only the pinned key until the reviewed key-file
+      replacement, so the
+      key the project already trusts vouches for its successor, and the
+      website-published fingerprint as the independent-channel
+      cross-check, since the distribution channel alone can never
+      authorize. The switch commit is a handwritten trust decision, not
+      one of the mechanical commits FR-012 holds independently
+      reproducible — at it the pin still names 3.6.2 while the key file
+      already carries the successor, so reproduction at that commit
+      cannot verify by construction: the two halves of the trust move
+      are interdependent, neither verifies without the other, and the
+      reproduction gate's meaning lives at the migration head. The first
+      scheduled monitor run after the merge — if the monitor has landed
+      by then, which the pull-request ordering does not guarantee — is
+      watched as a post-merge observation, the first time the alarm
+      watches the new key in full — never a gate on the merge itself.
+      `vendir.yml`,
       the pin file, `Sources/libcrypto/**`, `Sources/libssl/**`
-      (FR-001, FR-005, FR-014)
+      (FR-001, FR-005, FR-012)
 - [ ] T016 Handwritten compatibility repair: engine/SSLv3/deprecated-API
       fallout in the Swift overlay and build configuration, as cataloged in
       T014 — each fix its own reviewable commit — plus a small compile-and-link
@@ -398,280 +701,17 @@ under pressure.
       trees carry no copy of OpenSSL's Apache-2.0 license text today, a
       redistribution-compliance gap the migration must close rather than
       carry forward — and the constitutional amendment part two,
-      the backend-version wording moving to 4.x now that `main` vends it,
-      with the amendment process's semantic-version bump and Version
-      History entry. `Development/constitution.md`,
+      the backend-version wording moving to 4.x now that `main` vends it
+      — retiring the surviving half of the vendoring section's transition
+      notice, whose backend-wording caveat exists only while the migration
+      is in flight — with the amendment process's semantic-version bump
+      and Version History entry. `Development/constitution.md`,
       `Sources/OpenSSL/OpenSSL.docc/` et al.
 
 **Checkpoint:** ⟶ wait on the full verification battery — SC-001 through
 SC-005 all green on the migration head — plus the constitution's
 security-review process (documented implications, review window,
 `security-reviewed` label) before merge.
-
-## Phase 7 — Update automation
-
-- [ ] T019 Credential-mechanism spike, landing before any workflow design
-      hardens: enable and justify the repository setting permitting
-      `GITHUB_TOKEN` pull-request creation; empirically observe what runs
-      appear on a token-opened pull request, whether dispatched validation
-      runs attach and whether they can satisfy this repository's required
-      checks — including the completion-binding mechanism head-on: whether
-      the write job awaiting dispatched conclusions, or a `workflow_run`
-      listener on the default branch, can post them as commit statuses on
-      the pull request head SHA so the reproduction gate's verdict is
-      visible where the merge decision happens — and whether the exact
-      permission enumeration T020 asserts (`contents`, `pull-requests`,
-      `actions`, `statuses`, `issues` — each `write` and nothing more) is
-      sufficient for every duty it names; record the outcome and
-      update `.github/AGENTS.md`'s stale
-      `BOT_TOKEN` guidance with the evidence. If the mechanism cannot gate
-      merges, the personal-access-token escalation is decided and recorded
-      here. (FR-013)
-- [ ] T020 Upstream-watch workflow, split for least privilege: a read-only
-      job downloads, verifies, and builds the candidate — executing the
-      runbook's candidate-variant contract, the shared prerequisites
-      section plus the designated candidate-variant section, so automation
-      runs the same bytes a human pastes — including the host-native validation tree
-      at the documented tiering depth, since executing upstream's tests is
-      executing upstream code and belongs on this side of the trust
-      boundary (no write token); a separate write job — never executing
-      upstream
-      code, and holding exactly the permissions its duties enumerate so the
-      least-privilege claim is measurable: `contents: write` for the branch
-      push, `pull-requests: write` for the proposal, `actions: write` for
-      the validation dispatch, `statuses: write` for the completion
-      binding, `issues: write` for the generation-failure fallback below —
-      updates the pin, commits the regenerated vendored trees the
-      pull request carries (a pin-only proposal cannot pass the reproduction
-      gate), opens the pull request, and dispatches validation. Candidate
-      discipline comes first: only releases strictly newer than the current
-      pin are proposed (no downgrade from an older series' patch), the
-      archive's `VERSION.dat` version string must match the candidate it
-      was fetched as (a replayed older archive fails closed), and the
-      pin is not trusted across the boundary at all: the write job rebuilds
-      it from the human-reviewed base pin, updating solely the fields it
-      verifies with its own hands — version, archive hash, signature
-      against the committed key — and refusing to cross any change to the
-      Configure flag set, signing fingerprint, or copier pin, since those
-      control the inputs the reproduction backstop regenerates from. The
-      read job's Configure option-surface diff is advisory evidence only;
-      the write job computes the two-layer comparison itself, per research
-      §8 — the textual layer diffs the disablable declarations, the
-      `%disabled` defaults, the `%disable_cascades` table, and the
-      `%deprecated_disablables` registry of the candidate archive it
-      verified against the pinned version's (text
-      processing, not execution), and the effective layer diffs the
-      `OPENSSL_NO_*` macro set of the candidate tree's generated
-      `configuration.h` against the committed base's — and forces the
-      audit-required label whenever the series
-      changes or either layer differs. The trees cross
-      between jobs as artifacts integrity-checked against a manifest the
-      write job verifies, with the allowlist semantics of FR-012; the write
-      job asserts the assembled
-      branch carries no changes outside the allowlisted paths *before pushing
-      anything* — a `workflow_dispatch` run executes the workflow files of
-      its target ref, so a smuggled `.github/workflows/**` change would
-      execute with repository permissions. Because `GITHUB_TOKEN`-opened pull
-      requests start no `pull_request` runs, the write job dispatches the
-      validation set onto the branch explicitly and treats a missing or
-      failed dispatch as failure — the integrity backstop is a mandatory
-      asserted step. The full dispatch set is enumerated and each start
-      asserted: the reproduction gate, the platform-matrix workflows, the
-      `swift-tor` downstream job, and the upstream validation-suite
-      workflow. The validation suite is the host-native test-enabled tree
-      executed as its own read-only workflow against the pin the branch
-      carries, because the test outcomes a proposal relies on need the
-      same independent provenance as the vendored bytes: the read job's
-      own validation-tree run is fail-fast triage whose outcome is
-      evidence nobody acts on, while the dispatched execution is the
-      control whose conclusion binds to the proposal head, so a read job
-      reporting green tests that never ran green cannot launder them into
-      the merge decision. The dispatch design means
-      the pre-existing matrix
-      workflows (`apple-builds.yml`, `docker-builds.yml`) gain the
-      `workflow_dispatch` trigger here, a trigger addition that broadens no
-      permission; and every workflow dispatched onto proposal branches
-      runs with `contents: read` and no secrets, since it executes the
-      branch's content. The key-freshness comparison belongs to the write
-      job, not the read job: it executes no upstream code, and placing it
-      in the job that runs untrusted upstream Configure/make would let a
-      compromised build suppress the only rotation signal — so the write
-      job compares the committed OpenSSL
-      release key against upstream's published key distribution
-      (`https://openssl-library.org/source/pubkeys.asc` — the canonical
-      endpoint the committed key was imported from, per research §4) on
-      each run,
-      comparing structure rather than bytes — primary and subkey
-      fingerprints with validity windows and revocation state — and fails
-      loudly on divergence, the committed key being static by design.
-      Dispatching starts the validation, but a started run is not a
-      merge-visible result: the conclusions are bound back to the pull
-      request as commit statuses on the head SHA — the design hypothesis
-      the credential spike (T019) validates first — posted either by the
-      write job awaiting completion or by a `workflow_run` listener on the
-      default branch — the listener executing default-branch code with a
-      write token while triggered by runs that executed proposal-branch
-      content, so its input discipline is stated explicitly: it consumes
-      only the conclusion and head SHA of the triggering run through the
-      API, never its artifacts, outputs, logs, or any bytes the proposal
-      branch influenced — so the reproduction gate's verdict is visible where
-      the merge decision happens rather than only in the dispatched run's
-      own page. One honest limitation: the allowlist means
-      automation can never carry a `vendir.yml` change, so a release whose
-      file set outgrows the committed filters must fail loudly rather than
-      silently drop — and that failure needs a detector, because both sides
-      of the byte-for-byte comparison reuse the same committed filters and
-      a dropped file reproduces green. The detector is the selection-coverage
-      audit: the read job additionally runs the generation stages of the
-      pinned base pipeline — the same pinned-reproduction contract, the
-      validation tree excluded since the base was validated at adoption —
-      and emits both post-build pre-filter file lists as evidence
-      (generation costs seconds, measured). The write job fetches the base
-      archive as well and verifies it against the committed base pin,
-      cross-checks the source-file portion of the lists against its own
-      non-extracting listings of the two verified archives, computes the
-      delta of files upstream newly publishes, and classifies each as copied
-      into the vendored output or covered by a committed exclusion entry.
-      The audit's scope is derived from the committed selection rather than
-      hand-maintained — a fourth encoding would desync exactly as ADR 0003
-      warns: source-extension files under the subtrees the committed
-      `includePaths` draw from, where upstream build metadata and
-      documentation never match the vendored extensions, so routine
-      upstream churn outside the vendored surface cannot produce noise
-      failures — plus any top-level entry upstream newly introduces, which
-      is flagged for human classification regardless, since a restructure
-      like the `providers/` addition is how vendored code could silently
-      move out from under the selection. The audit is fail-fast triage,
-      not the control: its generated-file evidence is read-job output, so
-      the reproduction gate re-evaluates the classification from listings
-      nobody hands it — regenerating the base pin's generation stages
-      alongside the branch pin's when executing against a proposal branch
-      and emitting both pre-filter listings itself — making read-job
-      suppression a red gate rather than a silent pass, per research §7.
-      An unclassified new file means
-      the trees are silently incomplete, so no proposal opens at all — the
-      tracking-issue mechanism below carries the file list as evidence, and
-      a human lands the filter change first: extending the selection or
-      recording the intentional exclusion. Pull-request bodies are templated from verified
-      metadata, never upstream-controlled strings — test-outcome claims
-      binding to the dispatched validation suite's conclusion, never to
-      anything the read job reported, since read-job output is the
-      untrusted side of the boundary — and carry the
-      constitution's security-review process into the automated flow —
-      every upstream version update is security-relevant under the charter,
-      so the proposal template includes the documented security
-      implications section, and merging any such proposal observes the
-      review window and the `security-reviewed` label exactly as a manual
-      update would. One chain-break needs its own artifact: when generation
-      itself fails — a release whose Configure rejects a carried-over flag
-      is the expected instance, and `no-padlockeng` already deprecated
-      upstream shows it is not hypothetical — no trees exist and no proposal
-      can open, so the maintainer's persistent trigger would degrade into a
-      silently failing schedule; the workflow instead opens or updates a
-      tracking issue carrying the verified archive hash, the stage reached,
-      and the failure log — the log is upstream-influenced content, so it
-      crosses as inert evidence never interpolated into any command, the
-      same discipline the pin-field metacharacter test proves — which is
-      what the write job's `issues: write` permission exists for. Idempotent
-      by design:
-      deterministic branch names, reuse of open proposals, a supersession
-      policy when a newer release appears — with one hard boundary on
-      reuse: automation never rewrites a branch that carries commits it
-      did not itself create, since a human repairing a proposal in place
-      must not have that work force-pushed away nor the automation wedged
-      against it — the run skips the rewrite and comments on the open
-      proposal instead, leaving the human's branch to the human. Weekly schedule plus manual
-      dispatch; majors included. `.github/workflows/upstream-watch.yml`,
-      `.github/workflows/upstream-validation.yml`,
-      `.github/workflows/apple-builds.yml`, `.github/workflows/docker-builds.yml`
-      (FR-012, FR-013)
-- [ ] T021 Automation validation: manual-dispatch test runs against
-      controlled inputs — the happy path producing a pull request whose body
-      carries the complete verification evidence, plus the negative paths
-      each asserting no branch, pull request, or vendored write results:
-      bad signature, wrong key, and hash mismatch on an adopted pin; a
-      candidate signed by a revoked key failing closed — exercised for
-      both a compromise revocation and a retirement revocation, since
-      upstream's rotation practice demonstrably includes soft revocation
-      and the candidate rule is blind to the distinction — noting
-      precisely what this covers: revocation is evaluated relative to the
-      committed key material, so the case exercises a revocation carried
-      within the key itself, and a *future* upstream rotation is instead
-      surfaced by the key-divergence comparison; the adopted-pin
-      counterpart that keeps routine rotation from bricking the pin —
-      re-verifying an adopted pin whose signer has since expired or been
-      revoked still passing, because the pinned hash binds the bytes,
-      adoption-time verification is the control, and the verifier's
-      good-signature verdict legitimately carries `EXPKEYSIG` or
-      `REVKEYSIG` context reports in the pass case, so the matrix asserts
-      acceptance keyed on the verdict plus the primary-fingerprint match,
-      never on token absence; the candidate-side boundary the asymmetry
-      exists for — a never-seen candidate signed by a
-      verification-time-expired signer failing closed even when its
-      asserted creation timestamp falls inside the retired window,
-      because signer-controlled timestamps must not authorize new input;
-      the key-freshness path — a write job whose committed key diverges
-      from upstream's published key failing loudly rather than proceeding;
-      a
-      replayed older validly-signed archive whose `VERSION.dat` does not
-      match the candidate label; a downgrade-shaped candidate older than
-      the current pin; upstream-controlled metadata carrying shell
-      metacharacters (proving the pin file never becomes a code path); a
-      copier binary whose hash does not match the pin; the artifact trust
-      boundary itself — a tampered manifest, trees
-      tampered after the read job, an out-of-allowlist path such as
-      `.github/workflows/**`, a symlink, a hardlink entry, or any other
-      non-regular-file entry
-      inside an allowlisted path, and a nested `.gitattributes` inside the
-      vendored trees — a regular file under an allowlisted prefix, which is
-      exactly why the prefix-plus-regular-file check alone is insufficient —
-      each refused before push; the end-to-end backstop case those
-      refused-before-push cases cannot cover — trees and a manifest tampered
-      *coherently* by the read job, so the artifact verification passes by
-      construction, with the assertion falling where the design places the
-      control: the dispatched reproduction gate rejects the tree and the
-      commit status bound to the proposal head shows failure, never a
-      merge-visible success; the selection-coverage audit — a candidate
-      whose extraction newly contains a file the committed selection
-      neither copies nor excludes, producing no pull request but a tracking
-      issue with the unclassified file named in the evidence — plus the
-      noise-discipline counterpart: a candidate whose only new files are
-      upstream build metadata or test-file patterns produces no audit
-      failure at all; and the audit's authoritative leg — read-job
-      evidence suppressing a generated file the candidate's build genuinely
-      produces (a source file cannot be suppressed, since the write job
-      cross-checks those against its own archive listings), with the write
-      job's triage passing clean by construction, so the
-      assertion falls on the reproduction gate's independent classification
-      going red and never a merge-visible success; the test-provenance
-      counterpart — a read job reporting green validation tests for a
-      candidate whose tests actually fail, with the assertion falling on
-      the dispatched validation suite's own conclusion going red on the
-      proposal head, the read job's report never reaching the merge
-      decision at all; the pin-field
-      tamper cases — any artifact-borne change to the Configure flags,
-      signing fingerprint, or copier pin rejected by the write job rather
-      than reproduced; and the option-surface audit matrix — an unchanged
-      surface proceeding under carried-forward flags; added and changed
-      options each producing the audit-required label; a semantic-layer
-      change with unchanged declarations — a flipped `%disabled` default
-      or a moved `%disable_cascades` edge — producing the audit-required
-      label through the textual comparison alone, and an
-      `OPENSSL_NO_*` macro-set drift producing it through the effective
-      comparison even when every textual structure matches; a removed
-      option splitting by whether the carried flags still name it —
-      unused, it produces the audit-required label, but still-named it
-      makes generation itself fail, producing no pull request but the
-      tracking issue the fallback defines; and the
-      generation-failure fallback — a candidate whose Configure rejects a
-      carried flag producing no pull request but exactly one tracking issue
-      carrying the verified hash, the failing stage, and the log.
-      The check-attachment behavior and the idempotency properties are
-      documented. (verifies FR-007, FR-012, FR-013)
-
-**Checkpoint:** a synthetic or real update proposal exists with evidence in
-its body and checks running; the migration's final state matches every
-measurable outcome.
 
 ## Pull-request slicing
 
@@ -692,17 +732,34 @@ table is ordering and sizing only.
 | 9 | The 4.x feature matrix | T010 | ~300 | 6 |
 | 10 | Validation-tree timing, evidence, and documented tiering | T011 | ~60 | 3 |
 | 11 | Vector coverage for migration-exercised primitives | T013 | ~200 | — |
-| 12 | The atomic OpenSSL 4.1.1 replacement including amendment part two | T014–T018 | vendored churn plus ~250 handwritten | 1, 4, 5, 8, 9, 10, 11 |
-| 13 | Credential-mechanism spike with `.github/AGENTS.md` correction | T019 | ~100 | — |
-| 14 | Upstream-watch automation with least-privilege split and validation | T020, T021 | ~300 | 3, 5, 7, 12, 13 |
+| 12 | Candidate-flow controlled-input verification | T022 | ~120 | 3, 7 |
+| 13 | Scheduled keyring-freshness monitor | T023 | ~40 | 2, 3, 7 |
+| 14 | The atomic OpenSSL 4.1.1 replacement including amendment part two | T014–T018 | vendored churn plus ~250 handwritten | 1, 4, 5, 8, 9, 10, 11, 12 — deliberately not 13: the freshness monitor guards the keyring on whichever backend is current, so it is independent of the migration by design |
 
 ## Deferred
 
+- Update automation — Dependabot-like proposals of verified upstream
+  releases as reviewable pull requests, its own future feature with its own
+  spec. Deliberately cut to keep this feature a single migration: nothing
+  here depends on it, its credential mechanism was never validated, and the
+  investigation is preserved in research §7–§8 for the spec that will own
+  it. The scheduled keyring-freshness monitor (T023) is no part of that
+  automation: it proposes nothing, holds no credential beyond read-only
+  checkout, and never acts on what it detects — it is an alarm inside
+  this feature, while everything that would *answer* an alarm
+  automatically stays deferred. That future spec also owns writing the
+  positive automation-credential guidance into `.github/AGENTS.md` — whose
+  older `BOT_TOKEN` shape is already disclaimed there as research §7
+  records — since the correct replacement depends on the design that spec
+  will choose.
+  The documented runbook is the update mechanism in the meantime;
+  upstream's published cadence is one scheduled patch release every two
+  months.
 - Consumer-facing feature subtraction — architecturally impossible through
   SwiftPM traits (research §6); any alternative packaging mechanism is its
   own future feature.
 - Binary-size analysis of the 4.x feature surface — roadmap phase 5 owns it.
 - Vector coverage beyond migration-exercised primitives — the `Tests` backlog.
 - Post-quantum re-enablement — a future constitutional decision.
-- GitHub release-attestation verification in automation — optional defense in
-  depth, addable later without redesign.
+- GitHub release-attestation verification — optional defense in depth,
+  addable later without redesign.

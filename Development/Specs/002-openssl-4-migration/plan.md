@@ -2,8 +2,8 @@
 feature: 002
 title: Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
 phase: null
-status: Planned
-updated: 2026-12-13
+status: In Progress
+updated: 2026-12-15
 adrs: [0002, 0003]
 ---
 
@@ -13,9 +13,8 @@ A vendored-backend migration plus vendoring-infrastructure replacement. The
 package moves its embedded cryptographic backend from OpenSSL 3.6.2 — whose
 series is out of upstream support — to the signed, verified 4.1.1 release,
 corrects cross-platform generated-configuration defects discovered during
-analysis, retires the `VendirSync` tool in favor of a documented plain-command
-runbook, and gains Dependabot-like automation that proposes verified upstream
-updates as reviewable pull requests. Backend and tooling work, no roadmap
+analysis, and retires the `VendirSync` tool in favor of a documented
+plain-command runbook. Backend and tooling work, no roadmap
 phase. Requirements and user-facing behavior: [spec.md](./spec.md). Ordered
 work: [tasks.md](./tasks.md). Evidence and rejected alternatives:
 [research.md](./research.md). This is a fresh specification for the same
@@ -75,6 +74,31 @@ uncommitted files are never folded into migration work.
 
 ## Design
 
+**Target series and the long-term-support bridge.** The migration targets
+the 4.1 series — non-LTS, upstream-supported until 2027-11-23 — rather than
+waiting for the 4.2 LTS series due April 2027 and supported into 2032. The
+deciding facts: the vendored 3.6 series is already out of support today, so
+waiting means shipping an unsupported cryptographic backend for months; and
+the expensive transition is the 3.x→4.x major jump itself, because within
+the 4.x line upstream's versioning policy keeps minor releases
+API/ABI-compatible — the move from 4.1 to 4.2 is exactly the kind of minor
+update the runbook (and any future automation) performs routinely. Routine
+never means unexamined: API/ABI compatibility says nothing about what a
+release adds, so every update's acceptance includes the divergence audits —
+the committed keyring compared against upstream's published key
+distribution, what upstream newly publishes classified against the
+committed selection, the configurable algorithm surface diffed between pin
+and candidate — and a compatible minor release cannot smuggle surface past
+review. Because update-time comparison alone would bound detection of
+signing-key compromise to the months between updates, the feature also
+ships a small read-only scheduled monitor that executes the key comparison
+daily and fails loudly on divergence — an alarm inside this feature,
+explicitly not the deferred update automation, which would act on what it
+detects. Evidence
+and lifecycle dates: [research.md](./research.md) §1. The package therefore
+arrives on the long-supported line by riding one cheap minor update when
+4.2 ships, instead of sitting on a dead series to avoid it.
+
 **Pipeline shape.** OpenSSL's generated files are produced *inside* the
 verified upstream checkout (`Configure` + `make build_all_generated`, the
 latter completing in seconds) so the copying layer absorbs them through the
@@ -131,45 +155,6 @@ negative, so no valid trait can subtract surface and none can enlarge the
 generation-time ceiling; the evidence and the deferred packaging question
 live in [research.md](./research.md) §6.
 
-**Automation.** A scheduled-plus-manual workflow watches upstream stable
-releases — majors included — and is split for least privilege: a read-only
-job runs the untrusted upstream build and verification, while a separate
-write job — which never executes upstream code — rebuilds the pin from the
-human-reviewed base pin plus solely the fields it verifies itself (version,
-archive hash, signature against the committed key), because the pin controls
-the inputs the reproduction backstop regenerates from and must never carry
-upstream-influenced flag, fingerprint, or copier values; commits the
-regenerated vendored trees the pull request must carry; and opens it
-with `GITHUB_TOKEN`, dispatching validation workflows onto the branch
-through `workflow_dispatch` — the documented exception to GitHub's
-recursion prevention, and the only dispatch form that runs the target
-ref's workflow files. The trees cross the trust boundary as
-integrity-checked artifacts against a
-manifest, allowlisted to exactly the vendored trees and the pin file,
-regular files only, and pull-request
-bodies are templated from verified metadata rather than upstream-controlled
-strings. Because GitHub documents that
-dispatched runs cannot satisfy required status checks, their conclusions
-are bound back to the pull request as commit statuses on the head SHA —
-posted by the write job awaiting completion or a `workflow_run` listener on
-the default branch — and an empirical spike
-validates the whole mechanism against this repository's protection settings
-before the design hardens, with the recorded escalation path to a personal
-access token if it cannot. Two drift guards complete the model: a
-per-run structural comparison of the committed release key against
-upstream's published key distribution, so rotation surfaces as a loud stop
-for human review rather than unexplained verification failure; and a
-selection-coverage audit diffing what upstream newly publishes against what
-the committed filters copy or intentionally exclude — both sides of
-reproduction share the same filters, so a silently dropped file reproduces
-green, and an unclassified new file instead stops the pipeline with the
-evidence attached. Failure has its own artifact throughout: when
-generation cannot complete or the audit refuses the trees, no proposal
-opens and a tracking issue carries the verified hash, the stage, and the
-log — the persistent trigger never degrades into a silently failing
-schedule. Validation depth is tiered: full layers for
-minor/major proposals, patch automation may run lighter.
-
 ## Verification
 
 - [ ] Clean-slate runbook execution in a scratch directory reproduces the
@@ -189,17 +174,12 @@ minor/major proposals, patch automation may run lighter.
   `scripts/vendir-upstream.json`, and the regeneration-drift machinery are
   gone from live targets, build configuration, and operational documentation
   — verified by search and by the root package's target list (SC-006)
-- [ ] Automated update pull requests carry the complete verification
-  evidence in their bodies — demonstrated in a test run (SC-007)
 
 ## Risks
 
 - OpenSSL 4.0 removals (engines, SSLv3, deprecated APIs) may break the Swift
   overlay or `swift-tor` in ways requiring consumer coordination; the
   downstream job exists precisely to surface this early.
-- The automation spike may prove that `GITHUB_TOKEN`-plus-dispatch cannot
-  satisfy this repository's merge requirements, forcing the recorded
-  personal-access-token escalation decision.
 - The `BN_ULONG` type-identity change, the `RC4_KEY` struct-layout hazard of
   the neutral target's `RC4_CHAR`, and the corrected OS-identity macros are
   consumer-visible breaks inside the "known-good" regeneration slice; the
@@ -214,6 +194,19 @@ minor/major proposals, patch automation may run lighter.
 
 ## Deferred work
 
+- Update automation — Dependabot-like proposals of verified upstream
+  releases as reviewable pull requests. Investigated in depth and
+  deliberately cut to keep this feature a single migration: nothing in the
+  migration depends on it, and its core credential mechanism was never
+  validated. It is its own future feature with its own spec, designed there
+  with spike evidence in hand; the investigation and the GitHub constraint
+  analysis are preserved in [research.md](./research.md) §7–§8 because that
+  future spec will build on them, including the now-documented
+  approval-required behavior that promises a substantially simpler design
+  than the one first investigated. The documented runbook is the update
+  mechanism in the meantime — upstream's published patch cadence is one
+  scheduled release every two months, so manual updates are a tolerable
+  bridge rather than a hardship.
 - Consumer-facing feature subtraction: SwiftPM traits are architecturally
   incapable of it ([research.md](./research.md) §6); a different packaging
   mechanism would be its own feature with its own spec.
@@ -228,7 +221,7 @@ minor/major proposals, patch automation may run lighter.
 
 ## Division of labor
 
-The assistant authors the specification, runbook, matrix, automation, and
+The assistant authors the specification, runbook, matrix, and
 probe tests; executes pipeline runs; and prepares review-mapped commits. The
 maintainer reviews and merges each pull request, approves the constitutional
 amendment and feature-matrix decisions, controls the security-review process

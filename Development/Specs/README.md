@@ -86,9 +86,9 @@ and is wrong by the next commit; a delta stays true.
 ## Status
 
 A feature's state lives in exactly one place: the `status` field in its plan's
-frontmatter. `Planned` means not started; `In Progress` means code complete on a
-branch; `Implemented` means **merged**, which is a fact about the repository rather
-than a claim that every check passed. Verification that is still outstanding at
+frontmatter. `Planned` means no task's work has landed; `In Progress` means work
+has begun landing; `Implemented` means the last slice is **merged** — a fact about
+the repository rather than a claim that every check passed. Verification that is still outstanding at
 merge stays as an unticked box in the plan's own list and is named near the top, so
 a reader does not have to reach §5 to find it. The table below
 is generated from those fields by
@@ -99,6 +99,6 @@ disagree. Do not hand-edit it.
 <!-- BEGIN GENERATED INDEX -->
 | # | Feature | Phase | Status | Plan |
 |---|---|---|---|---|
-| 001 | Planning artifacts consolidated under Development/ with a checked, self-contained workflow | — | In Progress | [plan.md](001-development-docs/plan.md) |
-| 002 | Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring | — | Planned | [plan.md](002-openssl-4-migration/plan.md) |
+| 001 | Planning artifacts consolidated under Development/ with a checked, self-contained workflow | — | Implemented | [plan.md](001-development-docs/plan.md) |
+| 002 | Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring | — | In Progress | [plan.md](002-openssl-4-migration/plan.md) |
 <!-- END GENERATED INDEX -->
