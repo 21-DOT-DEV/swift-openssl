@@ -11,6 +11,7 @@ documentation: the library's API reference lives in the DocC catalogs under
 | [`Specs/`](Specs/README.md) | One folder per feature — `plan.md` required, `spec.md`/`tasks.md`/`research.md` siblings added by role | How a single feature gets built |
 | [`ADRs/`](ADRs/README.md) | Architecture decision records | Why a durable choice was made, and what it replaced |
 | [`Guides/`](Guides/) | Operational guides | How one area of the repository is operated today and why its rules exist |
+| [`Vendoring/`](Vendoring/) | Machine-readable pin files for the vendoring pipeline — versions, hashes, the release-signing certificate | Which upstream bytes and copier builds are trusted |
 | [`Tools/`](Tools/) | The `plans` checker and index generator | Mechanical enforcement of the conventions this tree documents |
 
 ## What goes where
