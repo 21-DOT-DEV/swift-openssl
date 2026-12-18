@@ -38,7 +38,7 @@ contradicts the vendored content.
 
 ## Phase 1 — Runbook foundation
 
-- [ ] T003 Pin metadata for the current 3.6.2 backend in small reviewable
+- [x] T003 Pin metadata for the current 3.6.2 backend in small reviewable
       files — version, release-archive SHA-256
       (computed locally against the signature-verified archive), the OpenSSL
       primary-key fingerprint, the exact vendir version, how it is
@@ -104,8 +104,8 @@ contradicts the vendored content.
       separate arguments with no `eval` and no unquoted expansion.
       Upstream-controlled strings pass through this file — version strings
       and hashes copied from release artifacts — and it must never become
-      a code path. `scripts/openssl-upstream.json` (or
-      the format implementation selects), `scripts/openssl-release-key.asc`
+      a code path. `Development/Vendoring/openssl-upstream.json` (or
+      the format implementation selects), `Development/Vendoring/openssl-release-key.asc`
       (FR-007, FR-008)
 - [ ] T004 Vendoring runbook guide: the complete documented pipeline —
       one-time prerequisites (obtaining `gpg` on macOS; acquiring the pinned

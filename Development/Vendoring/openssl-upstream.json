@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "openssl": {
+    "version": "3.6.2",
+    "informationalTag": "openssl-3.6.2",
+    "archive": {
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz",
+      "signatureUrl": "https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz.asc",
+      "sha256": "aaf51a1fe064384f811daeaeb4ec4dce7340ec8bd893027eee676af31e83a04f"
+    },
+    "signing": {
+      "pinnedPrimaryFingerprint": "BA5473A2B0587B07FB27CF2D216094DFD0CB81EF",
+      "knownPrimaryFingerprints": [
+        "B146647E45A7B33947AB226B2A2C87D161692D40",
+        "EFC0A467D613CB83C7ED6D30D894E2CE8B3D79F5"
+      ],
+      "keyDistributionUrl": "https://openssl-library.org/source/pubkeys.asc"
+    },
+    "configure": {
+      "flags": [
+        "no-asm",
+        "no-shared",
+        "no-apps",
+        "no-docs",
+        "no-tests",
+        "no-rc5",
+        "no-rc2",
+        "no-idea",
+        "no-bf",
+        "no-cast",
+        "no-seed",
+        "no-camellia",
+        "no-mdc2",
+        "no-whirlpool",
+        "no-md2",
+        "no-md4",
+        "no-sm2",
+        "no-sm3",
+        "no-sm4",
+        "no-aria",
+        "no-gost",
+        "no-blake2",
+        "no-lms",
+        "no-ml-dsa",
+        "no-ml-kem",
+        "no-slh-dsa",
+        "no-ec_nistp_64_gcc_128",
+        "no-padlockeng",
+        "no-afalgeng"
+      ]
+    }
+  },
+  "vendir": {
+    "version": "0.47.0",
+    "releaseTag": "v0.47.0",
+    "platforms": {
+      "darwin-amd64": {
+        "url": "https://github.com/carvel-dev/vendir/releases/download/v0.47.0/vendir-darwin-amd64",
+        "sha256": "01d5009eef5ccd074b29acaf4d6037ac8e02849f55fc409e7e020cb75da60eec"
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/carvel-dev/vendir/releases/download/v0.47.0/vendir-darwin-arm64",
+        "sha256": "08749252b25280e4fce50d23036caf562ac7c3cfa600eed7c134f4762a6b5cde"
+      },
+      "linux-amd64": {
+        "url": "https://github.com/carvel-dev/vendir/releases/download/v0.47.0/vendir-linux-amd64",
+        "sha256": "9d1099f48f04882a716934178bb9ba8f2373c96b0bea536540106757bc4081e3"
+      },
+      "linux-arm64": {
+        "url": "https://github.com/carvel-dev/vendir/releases/download/v0.47.0/vendir-linux-arm64",
+        "sha256": "60b5331f0f68e374df3e283744ca7b28b69015d388c432a4dbd14d3202ec6fce"
+      }
+    }
+  },
+  "bootstrapWitness": {
+    "kind": "expired-signer-tree-equality",
+    "upstreamCommit": "fe686e15d84334b284f883118ed92f64b409b3aa",
+    "adoptionWitness": {
+      "commit": "560fd1d9a6d1bfca9a1eb990a0a09571cb306f65",
+      "path": "Vendor/openssl"
+    },
+    "retireAfterFirstNormallyVerifiedPin": true
+  }
+}
