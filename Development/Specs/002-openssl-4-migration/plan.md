@@ -3,7 +3,7 @@ feature: 002
 title: Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
 phase: null
 status: In Progress
-updated: 2026-12-15
+updated: 2026-12-18
 adrs: [0002, 0003]
 ---
 
@@ -28,10 +28,15 @@ signed release archive `openssl-4.1.1.tar.gz`, SHA-256 pinned in reviewable
 metadata, OpenPGP-verified against the pinned OpenSSL primary-key fingerprint
 before use · **Pipeline**: plain commands — `curl`/`gh`, `gpg`, `tar`, OpenSSL
 `Configure` + `make build_all_generated`, vendir 0.47.0 for copying —
-documented in a `Development/Guides/` runbook, no project-specific vendoring
-executable · **Generation model**: one neutral Linux ILP32-flavored Configure
-target plus per-platform compile definitions and documented generation-time
-normalizations, the exact mechanism per macro decided with evidence ·
+documented in a `Development/Guides/` runbook, no project-specific executable
+orchestrating the pipeline, machine-format verification carried by the
+committed validation helper compiled from reviewed source · **Generation
+model**: one small project-owned Configure target — committed in
+`Development/Vendoring/`, inheriting upstream's `linux-x86_64` and overriding
+nothing but the width selection — injected into the extraction before
+generation, plus per-platform compile definitions and documented
+generation-time normalizations, the exact mechanism per macro decided with
+evidence ·
 **Platforms**: macOS 13+, iOS 16+, tvOS 16+, watchOS 9+ (including `arm64_32`),
 visionOS 1+, Linux · **Constraints**: no manual edits inside
 `Sources/libcrypto/**` or `Sources/libssl/**`; no new runtime dependencies; no
@@ -69,8 +74,8 @@ uncommitted files are never folded into migration work.
   integration cannot execute.
 - **Principle VII** (open source excellence): satisfied — the vendoring
   process becomes documentation anyone can audit, plain commands replace
-  bespoke tooling, and security-relevant decisions are recorded in the feature
-  matrix and the constitutional amendment.
+  bespoke orchestration tooling, and security-relevant decisions are
+  recorded in the feature matrix and the constitutional amendment.
 
 ## Design
 
@@ -111,13 +116,23 @@ happens before
 extraction: the pinned-hash release archive, OpenPGP-verified in an isolated
 keyring against the pinned primary-key fingerprint, with reproducibility
 inputs (`SOURCE_DATE_EPOCH`, ambient compiler variables) controlled.
+Machine-format verification — strict status-stream parsing, archive-entry
+inspection, pin-metadata validation, the key-distribution comparison, and
+the divergence audits — is carried by a small committed validation helper
+compiled from reviewed source rather than by shell string manipulation:
+the pipeline steps remain plain documented commands, the helper's
+invocations themselves documented commands in the same extractable blocks,
+and no project-specific executable orchestrates the pipeline.
 Provenance metadata is a small reviewed pin file plus a committed,
 fingerprint-checked public key — not an evidence bundle.
 
 **Validation in three complementary layers.** Upstream's own test suite runs
 for migration-class updates — in a *separate, host-native, test-enabled*
 validation tree, because the production generation configuration builds no
-tests at all and its ILP32 target cannot execute on validation hosts. The
+tests at all, and its deliberately non-native generation target is nobody's
+host — a test-enabled variant of it would certify the width-normalized
+generation rather than the host-native execution validation exists to
+measure. The
 isolation is asymmetric by design: production generation stays in-source in
 the extracted copy so generated files land inside the single tree the
 committed vendir mapping consumes, while the validation generation isolates
@@ -180,11 +195,12 @@ live in [research.md](./research.md) §6.
 - OpenSSL 4.0 removals (engines, SSLv3, deprecated APIs) may break the Swift
   overlay or `swift-tor` in ways requiring consumer coordination; the
   downstream job exists precisely to surface this early.
-- The `BN_ULONG` type-identity change, the `RC4_KEY` struct-layout hazard of
-  the neutral target's `RC4_CHAR`, and the corrected OS-identity macros are
-  consumer-visible breaks inside the "known-good" regeneration slice; the
-  inventory may surface usage requiring consumer coordination before the
-  migration proper.
+- The `BN_ULONG` type-identity change and the corrected OS-identity macros
+  are consumer-visible breaks inside the "known-good" regeneration slice —
+  the sibling `RC4_KEY` struct-layout hazard is avoided by construction, the
+  project-owned generation target chosen exactly so `RC4_INT` keeps its
+  current type — and the inventory may surface usage requiring consumer
+  coordination before the migration proper.
 - Generated-file set differences between 3.6.2 and 4.1.1 may expose filtering
   assumptions in `vendir.yml` that the 3.6.2 regeneration proof cannot
   reveal — nor can the proof reveal 4.1.1-only generation behaviors, since

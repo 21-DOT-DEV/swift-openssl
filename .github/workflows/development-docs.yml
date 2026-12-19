@@ -53,5 +53,8 @@ jobs:
       - name: Test the checker
         run: swift test --package-path Development/Tools --disable-dependency-cache
 
+      - name: Test the validation helper
+        run: swift test --package-path Development/Vendoring/Verifier --disable-dependency-cache
+
       - name: Check plan and ADR indexes
         run: swift run --package-path Development/Tools plans --check

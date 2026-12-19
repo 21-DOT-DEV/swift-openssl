@@ -13,11 +13,14 @@ All run from the repository root:
 swift run --package-path Development/Tools plans          # rewrite the index tables
 swift run --package-path Development/Tools plans --check  # fail instead of rewriting
 swift test --package-path Development/Tools               # checker unit tests
+swift test --package-path Development/Vendoring/Verifier  # validation-helper unit tests
 vale Development/                                         # prose rules (advisory)
 ```
 
 `Development/Tools` is a standalone nested SwiftPM package — deliberately
 outside the root package's dependency graph; see `Tools/README.md`.
+`Development/Vendoring/Verifier` is a second one, zero-dependency by charter
+— the vendoring pipeline's trust-path evaluator; see its own README.
 
 ## Rules
 

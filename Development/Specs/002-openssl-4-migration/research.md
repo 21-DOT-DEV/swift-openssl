@@ -139,10 +139,22 @@ project-owned machinery.
   and its hash check must execute on every run. The blocks of a full
   contract run in order in a single shell session of one named dialect,
   since `GNUPGHOME`, `SOURCE_DATE_EPOCH`, and the cache path are shell
-  state that must survive across block boundaries. There is
-  no helper script in the repository and no second encoding of the
-  pipeline; the guide a human follows and the commands the gate executes
-  are the same bytes.
+  state that must survive across block boundaries. There is no second
+  encoding of the pipeline: the guide a human follows and the commands the
+  gate executes are the same bytes. One small validation helper does live
+  in the repository — committed source under `Development/Vendoring/`,
+  compiled on use with the toolchain building the package already requires
+  — but it encodes no pipeline step, because what it carries is not the
+  pipeline: the machine-format *evaluation* shell cannot express safely.
+  Strict `--status-fd` parsing in shell string manipulation is exactly the
+  class of hand-rolled parser a fail-closed security gate cannot afford,
+  and the same logic extends to archive-entry inspection, pin-metadata
+  validation, the key-distribution comparison, and the divergence audits.
+  The helper's invocations are themselves documented commands inside the
+  same extractable blocks, so the single-encoding property is untouched —
+  and evaluation is its only output: it writes neither the pin file, nor
+  the vendored trees, nor the verification keyring, and its provenance is
+  the reviewed source it compiles from rather than a downloaded blob.
 - vendir replaces each managed directory wholesale, and four files in the
   vendored trees are project-local rather than upstream content — one
   `Placeholder.h` or `Placeholder.c` stub in each of
@@ -164,7 +176,11 @@ and reduces the guide to prose chasing it — the extraction contract makes
 the documentation itself the single encoding, copy-pasteable and auditable
 line by line); refactoring `VendirSync` around vendir-native git fetching (keeps
 the wrapper while losing the pre-generation property that makes deletion
-possible).
+possible). Every one of these is pipeline-performing machinery, which is the
+rejection's whole substance — the validation helper the design does carry
+performs no pipeline step, and the argument that rejects shell as the
+pipeline's encoding is the same argument that rules shell string
+manipulation out as its verification parser.
 
 ## 4. Proof of origin
 
@@ -518,9 +534,11 @@ transcripts).
 
 ## 5. Generated-configuration correctness
 
-**Generate once from a neutral Linux ILP32-flavored Configure target, plus
-per-platform `.define(..., .when(platforms:))` in `Package.swift`.** The
-measurement behind this was run on real 4.1.1 output: identical flag sets
+**Generate once from a small project-owned Configure target — committed in
+`Development/Vendoring/`, inheriting upstream's `linux-x86_64` and overriding
+nothing but the bignum-width selection, copied into the extracted tree before
+each `Configure` — plus per-platform `.define(..., .when(platforms:))` in
+`Package.swift`.** The measurement behind this was run on real 4.1.1 output: identical flag sets
 configured as `darwin64-arm64-cc`, `linux-x86_64`, `ios64-xcrun`, and
 `linux-arm64ilp32` produce `configuration.h` files differing only in the
 OS-identity macro, `OPENSSL_NO_ASYNC` (iOS targets), the bignum-width
@@ -529,14 +547,13 @@ Everything else is byte-identical.
 
 `RC4_INT` is not a performance-only detail: RC4 is
 enabled, `RC4_INT` is the field type of the *public* `RC4_KEY` struct, and
-`linux-arm64ilp32` carries `RC4_CHAR` — so the neutral target emits
-`unsigned char` where the current vendored configuration has `unsigned
-int`, silently changing the struct's layout on every platform. The width
-correction and this ABI break pull in opposite directions for target
-choice, so the regeneration must either select a target that pairs the
-correct width with a compatible `RC4_INT`, or normalize `RC4_INT` during
-generation as a documented transformation — never adopt the layout change
-silently. This belongs to the same public-ABI inventory as the `BN_ULONG`
+`linux-arm64ilp32` carries `RC4_CHAR` — which is exactly why the width
+correction does not adopt that stock target. Inheriting `linux-x86_64`
+keeps `RC4_INT` the `unsigned int` the current vendored configuration
+already emits, so the project-owned target is the pairing the choice
+requires — correct width with a compatible `RC4_INT` — and neither a
+silent layout change nor a generation-time `RC4_INT` normalization arises
+at all. This belongs to the same public-ABI inventory as the `BN_ULONG`
 typedef change below.
 
 Measured defects of the current fixed-`darwin64-arm64-cc` output:
@@ -554,10 +571,10 @@ Measured defects of the current fixed-`darwin64-arm64-cc` output:
   misdescribe the type and bignum arithmetic is silently wrong on device.
   Crucially, watchOS *simulator* is LP64: the ABI split happens inside one
   SwiftPM platform, so no `.when(platforms:)` condition can ever express it.
-  Generating with an ILP32-flavored target emits `SIXTY_FOUR_BIT` (`unsigned
-  long long`, 64-bit on every supported ABI) — the configuration upstream
-  itself uses on 64-bit Windows — eliminating the variance instead of
-  dispatching it.
+  Overriding the width selection to `SIXTY_FOUR_BIT` (`unsigned
+  long long`, 64-bit on every supported ABI) in the project-owned target —
+  the width configuration upstream itself uses on 64-bit Windows —
+  eliminates the variance instead of dispatching it.
 - `OPENSSL_SYS_MACOSX` and `OPENSSL_NO_ASYNC` are `#ifndef`-guarded in the
   generated header, so a generation that does not bake them in can receive
   them per-platform from `Package.swift` — the same mechanism the project
@@ -913,17 +930,21 @@ Evidence:
     certifies nothing. Enabling tests in the same Configure run is not a
     fix either: it would bake `OPENSSL_NO_APPS`/`OPENSSL_NO_TESTS` out of
     the generated `configuration.h` that gets vendored.
-  - The measured candidate generation target (`linux-arm64ilp32`, subject
-    to the RC4 pairing-or-normalization decision above) injects
-    `-mabi=ilp32`, so its tree cannot even compile or execute tests on the
-    macOS and LP64-Linux hosts where validation runs.
+  - The candidate generation target — the project-owned target inheriting
+    `linux-x86_64` with only the width selection overridden — is a
+    deliberately non-native configuration: the investigation's measurements
+    were run with `linux-arm64ilp32`, whose injected `-mabi=ilp32` made the
+    point mechanically, and the refined target makes it structurally instead
+    — it is nobody's host, so a test-enabled version of it would certify
+    the neutral generation rather than the host-native build consumers
+    actually exercise.
   - The validation tree is therefore a second, host-native, test-enabled
     Configure+build — and it must be physically isolated from the production
     generation. Configure writes `Makefile`, `configdata.pm`, and the
     generated headers into its build location, so a second in-source
     Configure would overwrite the production output: the subsequent `vendir
     sync` would then vendor the host-native validation configuration
-    (LP64 width, host compiler facts) instead of the neutral target's.
+    (LP64 width, host compiler facts) instead of the production generation's.
     The consistent arrangement: production generation stays in-source in
     the extracted copy, exactly as today, so generated files land inside
     the one tree vendir's `directory.path` mapping already consumes — and
