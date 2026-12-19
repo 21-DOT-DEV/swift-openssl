@@ -9,8 +9,10 @@ evidence in [research.md](./research.md) · Ordered work in
 The package's embedded cryptographic backend moves from OpenSSL 3.6.2 — whose
 series left upstream support — to the signed, verified OpenSSL 4.1.1 release,
 and the way that source enters the repository stops depending on a bespoke
-Swift tool: a documented runbook of plain commands produces the vendored trees
-reproducibly. Consumers gain a supported backend with correct per-platform
+Swift tool orchestrating it: a documented runbook of plain commands produces
+the vendored trees reproducibly, the machine-format verification those
+commands cannot safely express in shell carried by one small committed
+validation helper. Consumers gain a supported backend with correct per-platform
 behavior and 4.x TLS capabilities; the maintainer gains a vendoring process
 that any reviewer can audit line by line.
 
@@ -111,6 +113,13 @@ to the deliberately corrected generated configuration.
     and when the scheduled comparison runs instead, its run fails loudly
     — the monitor accepts nothing, so failure is its only shape of stop —
     covers FR-007.
+18. **Given** a release archive carrying an absolute-path entry, a `..`
+    path component, or a link entry — whether in an entry's own name
+    field or hidden in the extended-header indirection that overrides it
+    — **when** the runbook processes it, **then** the archive is refused
+    before extraction begins, and an archive of well-formed entries
+    carrying the format's global metadata header is accepted — covers
+    FR-015.
 
 ## Functional requirements
 
@@ -127,8 +136,19 @@ to the deliberately corrected generated configuration.
 - **FR-005** Feature surface OpenSSL 4.1.1 enables by default is compiled in,
   except where a documented constitution-gated exception disables it.
 - **FR-006** The documented vendoring runbook reproduces the committed
-  vendored trees byte-for-byte using only plain shell commands and standard
-  tools — no project-specific vendoring executable.
+  vendored trees byte-for-byte using only plain shell commands, standard
+  tools, and the committed validation helper — no project-specific
+  executable orchestrating the pipeline: download, extraction, generation,
+  copying, build, and test are documented commands a reviewer reads line
+  by line, and the helper performs none of them. What the helper carries
+  is the machine-format verification shell cannot express safely — strict
+  status-stream parsing, archive-entry inspection, pin-metadata
+  validation, the key-distribution comparison, and the divergence audits
+  — its invocations themselves documented commands inside the runbook's
+  extractable blocks, its provenance the reviewed source it is compiled
+  from rather than a downloaded blob, and evaluation its only output: it
+  writes neither the pin file, nor the vendored trees, nor the
+  verification keyring.
 - **FR-007** The vendoring procedure refuses input whose OpenPGP
   signature does not verify in an isolated keyring containing only the pinned
   OpenSSL key, with strict status parsing requiring the valid-signature
@@ -276,6 +296,34 @@ to the deliberately corrected generated configuration.
   that resolves one, and whose silence is no evidence: a
   schedule that never fires is indistinguishable from a passing monitor,
   so its operation is itself verified when it lands.
+- **FR-015** The vendoring procedure inspects every entry of a release
+  archive before extraction and refuses the archive before any entry is
+  written — on any absolute path, on any `..` path component, and on any
+  entry neither a regular file nor a directory, links included. The
+  signature establishes authorship of the archive, never the shape of its
+  entries, and extraction is the first moment upstream-controlled bytes
+  become filesystem operations: the inspection is independent of the
+  extractor's own parser and fails closed on anything it does not
+  recognize — extended attributes, sparse entries, vendor extensions,
+  malformed headers — because a lenient parser is exactly where a
+  hostile shape would hide. The inspection models the archive format's
+  own indirection rather than scanning entry names, because the format's
+  extended-header mechanism can redirect what extraction writes and the
+  real upstream archive already carries it: a pax global header is
+  archive-level metadata — upstream's carries the release's commit
+  reference — and is tolerated as such, but a path or link-path key in
+  one refuses the archive, since redirection has no legitimate meaning
+  at global scope. A per-file extended header overriding the extraction
+  path is validated by the overridden value exactly as the entry's own
+  name field would be, because the extractor honors the override and so
+  the effective path — never the spelled-out one — is the extraction
+  shape; a link-path override refuses outright, links being refused
+  already, as does any override key the inspection does not model
+  exactly. The measure of the inspection is the effective shape alone:
+  an archive of well-formed entries passes with its global header
+  carrying whatever archive-level metadata upstream put there, and one
+  whose indirection hides an absolute path or a `..` component is
+  refused exactly as if the entry names had carried it.
 
 ## Measurable outcomes
 
@@ -340,14 +388,14 @@ to the deliberately corrected generated configuration.
   nor automatic blame is acceptable.
 - **Public type and layout identities shift with the corrected generation** —
   the ILP32-correct width makes `BN_ULONG` `unsigned long long` even on LP64
-  platforms where it was `unsigned long`, and the neutral target's `RC4_CHAR`
-  would make `RC4_INT` — a field type of the public `RC4_KEY` struct —
-  `unsigned char` where it was `unsigned int`. Width and range of the bignum
-  type are unchanged, but Swift and strict C consumers see different types,
-  and the RC4 layout change is a silent ABI break with no justification. The
+  platforms where it was `unsigned long`. Width and range of the bignum
+  type are unchanged, but Swift and strict C consumers see different types —
+  and the width is not the only possible consequence of its class: the
+  generation's target choice had to be made precisely so that `RC4_INT`, a
+  field type of the public `RC4_KEY` struct, keeps the `unsigned int` it was
+  rather than silently becoming a stock ILP32 target's `unsigned char`. The
   regeneration inventories every such public type and layout consequence —
-  `RC4_INT` is normalized or avoided by target choice, never silently
-  adopted, and the width itself is a documented decision between one uniform
+  the width itself is a documented decision between one uniform
   type everywhere and a compiler-conditional block preserving `unsigned
   long` where it was already correct — and documents the outcome rather
   than letting consumers discover it.
@@ -388,9 +436,17 @@ to the deliberately corrected generated configuration.
 - The existing disabled-algorithm policy is unchanged; only newly appearing
   or reorganized surface receives fresh decisions.
 - The runbook works on macOS and Linux with plain `git`, `curl`, `gpg`,
-  `tar`, Perl, `make`, `vendir`, and shell tools — `gpg` is not stock on
-  macOS, so the runbook documents obtaining it from a standard distribution
-  (Homebrew `gnupg`) as a one-time prerequisite.
+  `tar`, Perl, `make`, `vendir`, shell tools, and the committed validation
+  helper — compiled from its reviewed source with the same Swift toolchain
+  building the package already requires. `gpg` is not stock on macOS, so
+  the runbook documents obtaining it through the platform's verified
+  package channel as a one-time prerequisite with a documented minimum
+  version, and treats it as platform trust base narrowed to a
+  cryptographic oracle: every verification-policy decision is enforced by
+  strict machine parsing rather than trusted to the verifier, the
+  two-platform reproduction requirement doubling as supply-chain
+  diversity, and the residual risk stated openly in the runbook's
+  trust-base section rather than engineered away.
 - The constitution's security-review process applies to the migration merge;
   the constitution itself is amended for the 4.x backend as a migration
   deliverable.

@@ -1,5 +1,6 @@
 .build/
 Development/Tools/.build/
+Development/Vendoring/Verifier/.build/
 .swiftpm/
 *.xcodeproj/
 .git/
