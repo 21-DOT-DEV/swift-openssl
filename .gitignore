@@ -70,3 +70,28 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Credential-hygiene — shapes that carry tokens and key material, never meant
+# to be stageable here. The staged diff is what `jury` sends to external
+# model providers — the .jury/secret-patterns grep is opt-in, this block is
+# the always-on guard between a stray secrets file and the panel (mirrors
+# swift-secp256k1 / swift-bitcoinkernel).
+# Carve-out: this library's own roadmap needs committable certificate/key
+# test fixtures for X.509 work, so PEM/key shapes are re-allowed inside the
+# conventional fixture home ONLY — public test vectors, never real key
+# material. The exception is one auditable path by design.
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+!Tests/**/Fixtures/*.pem
+!Tests/**/Fixtures/*.key
+*.p12
+*.mobileprovision
+.mcp.json
+
+# Stray scratch files from AI-jury review seats compile-verifying snippets in
+# the working tree (they are instructed to use $TMPDIR; this is the backstop).
+.tmp-jury-*
