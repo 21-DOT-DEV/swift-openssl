@@ -40,4 +40,5 @@ The table below is generated from those frontmatter blocks. Do not hand-edit it.
 | 0002 | [Development dependencies conditional on git-tag context](0002-conditional-development-dependencies.md) | Accepted | 2026-04-19 |
 | 0003 | [Algorithm selection triple-encoded across Configure flags, vendir excludes, and configuration defines](0003-algorithm-selection-triple-encoded.md) | Accepted | 2026-05-02 |
 | 0004 | [Planning artifacts consolidated under Development/ with a checked, self-contained workflow](0004-planning-artifacts-consolidated-under-development.md) | Accepted | 2026-12-05 |
+| 0005 | [Vendoring verification compressed to a signed-tag trust anchor, three machine checks, and human review](0005-vendoring-verification-architecture.md) | Accepted | 2026-12-20 |
 <!-- END GENERATED INDEX -->

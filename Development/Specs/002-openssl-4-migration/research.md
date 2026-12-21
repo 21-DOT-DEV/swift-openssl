@@ -1,998 +1,765 @@
-# Research — 002 · Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
+# Research — 002 · Provenance-verified migration to OpenSSL 4.1.1
 
 Evidence and rejected alternatives for [the plan](./plan.md). Spec in
 [spec.md](./spec.md); ordered work in [tasks.md](./tasks.md).
 
-## 1. Lineage and relationship to the `OPENSSL-4` branch
+## 1. Target selection and lifecycle
 
-**This spec is a fresh design, citing the `OPENSSL-4` branch specification as
-reference; that branch is never merged.** The earlier specification (visible at
-`git show OPENSSL-4:Development/Specs/002-openssl-4-migration/plan.md`) was
-written before the evidence below existed. It chose an integration branch, a
-canonical evidence bundle, retained `VendirSync` as the ingestion boundary, and
-per-platform generated-configuration dispatch — all defensible given what was
-known then, and all reversed or narrowed here on stronger evidence. Its
-security-impact inventory work and its analysis of the constitutional amendment
-requirement remain valid input and are reused rather than repeated. The
-decision to start fresh rather than amend in place follows the maintainer's
-instruction; the branch name collision is deliberate because the feature — the
-4.1.1 migration — is the same one.
+The lifecycle facts, verified against upstream's published roadmap and
+release records: the 3.6 series reached end of support on 2026-11-01, so the
+vendored backend already receives no security fixes — and is stale even
+within its series, 3.6.2 vendored while 3.6.5 exists. The 4.1 series (4.1.0
+released 2026-10-23, 4.1.1 on 2026-12-01) is a non-LTS series upstream
+supports until 2027-11-23. Upstream's roadmap designates 4.2 as the next
+LTS — due April 2027, supported into 2032. The alternatives considered:
+waiting for 4.2 was rejected because months on an unsupported cryptographic
+backend is the worse risk, and because upstream's versioning policy since
+3.0 keeps minor releases within a major line API/ABI-compatible — the 4.1→4.2
+move is a routine update, not a second migration; retreating to the 3.5 LTS
+series (supported until 2030) was rejected as a downgrade from the
+already-vendored 3.6.2 that merely postpones the same major jump. Upstream
+publishes a patch cadence of one scheduled release every two months,
+skipping releases with no security fixes — the rhythm the documented update
+procedure must comfortably support. The bound on key-compromise detection
+latency is the next adoption, as
+[ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md) records
+— typically within that cadence, longer whenever upstream skips a release
+or adoption is delayed.
 
-**Target selection.** The lifecycle facts, verified against upstream's
-published roadmap and release records: the 3.6 series reached end of support
-on 2026-11-01, so the vendored backend already receives no security fixes —
-and is stale even within its series, 3.6.2 vendored while 3.6.5 exists. The
-4.1 series (4.1.0 released 2026-10-23, 4.1.1 on 2026-12-01) is a non-LTS
-series upstream supports until 2027-11-23. Upstream's roadmap designates
-4.2 as the next LTS — due April 2027, supported into 2032 and committed to
-remain supported for the entire 5.x cycle. The alternatives considered:
-waiting for 4.2 was rejected because five-plus months on an unsupported
-cryptographic backend is the worse risk, and because upstream's versioning
-policy since 3.0 keeps minor releases within a major line API/ABI-compatible
-— the 4.1→4.2 move is a routine minor update through the runbook, not a
-second migration; retreating to the 3.5 LTS series (supported until 2030)
-was rejected as a downgrade from the already-vendored 3.6.2 that merely
-postpones the same major jump. Upstream now publishes a patch cadence of one
-scheduled release every two months, skipping releases with no security fixes
-— the manual-update rhythm the runbook must comfortably support.
+## 2. The spike: the migration executed experimentally
 
-## 2. Continuous-merge shape
+The decisive evidence for this specification's shape: the migration was
+executed end-to-end in a scratch worktree on the existing vendoring tool,
+unmodified except where breakage forced a change. What broke, in order, and
+what it means:
 
-**Small preparatory pull requests, then one atomic backend replacement.** The
-source replacement is a correctness boundary: `Sources/libcrypto/**` and
-`Sources/libssl/**` are configured, tested, and released upstream as one tree,
-so a half-migrated tree is an untested hybrid rather than a smaller safe step.
-Evidence:
+- The preserve manifest is version-shaped and brittle exactly at migration
+  time: regeneration failed on `include/crypto/bn_conf.h` — a 3.6.2-era
+  generated file with no 4.1.1 rule — after the restore step had already
+  checked out the 3.6.2 manifest's 104 entries — 100 generated files plus
+  the four project-owned placeholder stubs — over the 4.1.1 tree without
+  error,
+  and `git checkout` cannot restore manifest entries that do not exist in
+  `HEAD` yet when a bump *grows* the generated set. The generated set itself
+  is unstable across versions: 259 generated files exist under the vendored
+  roots in 4.1.1 before filtering, 241 survive the filters, against 100
+  generated files in the hand-kept 3.6.2 manifest — 4.x stopped committing every error table,
+  `obj_mac.h`, `obj_dat.h`, and `bn_prime.h`. Conclusion carried into the
+  tasks: the manifest is derived mechanically, never hand-kept, and the
+  restore step must skip regeneration-bound entries on a regenerate run.
+- `ssl/ech/ech_local.h` not found: 4.x ships a new `ssl/ech/` subtree —
+  four implementation files plus their local header, behind a default-on
+  feature — that the
+  committed selection's enumerated subdirectories do not cover. This is the
+  selection-coverage hazard operating exactly as predicted: it surfaced as a
+  compile failure here, but a quieter omission could have reproduced green
+  on an incomplete tree, which is why the classification audit in FR-011
+  exists.
+- `.inc` renames: 4.x renamed textually-included headers under
+  `include/crypto/`, `include/internal/`, and `crypto/` from `.h` to `.inc`,
+  and moved `crypto/*_arch.h` to `include/arch/` — new sync patterns, plus
+  one new `providers` header search path for generated parameter tables.
+- Three new platform-only sources (`sha_loongarch.c`,
+  `msvc2013_snprintf.c`, `chacha_e2k.c`) needed exclusion, and the broad
+  `**/lms_*` exclude had to narrow by extension because 4.x encoder code
+  includes `prov/lms_codecs.h` unconditionally — an over-broad exclusion
+  silently breaking enabled code, the inverse hazard of an over-narrow one.
+- Four test expectations flipped with the version: the preserve-manifest and
+  generated-map counts, the runtime-version prefix, and one defect
+  proof-of-concept — upstream rewrote the TLS 1.2 raw-public-key trace
+  parser (`ssl/t1_trce.c` now skips the length prefix correctly), so the
+  reproduction becomes a regression test with its expectation inverted.
 
-- Apple's `swift-nio-ssl` lands exactly this shape: pull request #483 changed
-  476 files (+63,282/−28,660) as three review-oriented commits — vendoring
-  script, mechanical vendored output, handwritten API-break repair — and #633
-  repeats the pattern. `swift-crypto` #406 is the same shape, and #396 added
-  explicit revision pinning afterwards.
-- Google's One Version Rule documents that two copies of one C/C++ dependency
-  in one link graph produce static-link symbol collisions; OpenSSL upstream
-  (`openssl/openssl` issue 20766) confirms there is no clean coexistence
-  story. `swift-nio-ssl` survives this only by wholesale symbol namespacing,
-  which a raw bindings package cannot do without defeating its purpose.
-- vendir 0.47.0 stages and replaces each managed output directory
-  independently (`pkg/vendir/directory` `Sync` then `Replace` per directory);
-  there is no cross-directory transaction, so the atomicity boundary must be
-  the Git commit or pull request, never the vendir invocation.
-- GitHub's `linguist-generated` attribute collapses generated files in pull
-  request diffs while `linguist-vendored` does not; the current `.gitattributes`
-  underuses it, so diff ergonomics are a preparatory slice rather than a reason
-  to avoid an atomic replacement.
+What did **not** break: all 28 Configure flags were accepted unchanged (one
+deprecation warning for `no-padlockeng`, consistent with engine removal);
+the Swift overlay compiled untouched; `swift-tor` built and passed its tests
+on macOS. The verification ledger, executed against the real artifacts: tag
+signature `VALIDSIG` under release-automation subkey `C46ED3F2…` belonging to
+primary `B146647E…`, exit 0; tag object and commit matching the values the
+spec pins; the archive SHA-256 matching upstream's published `.sha256`;
+macOS arm64 build and tests green; Linux arm64 and x86_64 Docker builds and
+tests green; iOS, tvOS, watchOS, and visionOS compile-and-link green
+(watchOS building 974 `arm64_32` objects); a second clean run byte-identical
+(1,567 files, one tree hash across the worktree, a fresh clone, a committed
+default-mode re-sync, and a Linux-container run); runtime version reporting
+`OpenSSL 4.1.1 1 Dec 2026` on all three host shapes; upstream's own suite
+passing (`Files=404, Tests=3603`); and generated output identical between
+Perl 5.34 and 5.38. Honestly unverified, and carried as residual limits:
+real GitHub-hosted runners (Linux verification was Docker on Apple Silicon);
+tests on macOS x86_64 (build only); `swift-tor` on Linux or iOS; an
+independent-channel check of the new primary's fingerprint beyond the
+predecessor's certification; and binary size.
 
-Alternatives rejected: side-by-side 3.6.2 + 4.1.1 copies (symbol collisions,
-untested hybrid, double build cost); a long-lived integration branch (defers
-rather than solves reviewability, and is not continuous merging).
+## 3. The migration's handwritten inputs
 
-## 3. Command-tooling end state
+The spike's non-vendored diff is nine files, and it is the review map for
+the migration's handwritten commit: `vendir.yml` (the sync-pattern changes
+enumerated in §2), `Package.swift` (one `providers` header search path),
+`Sources/VendirSync/main.swift` (regeneration-aware restore filtering),
+`Sources/VendirSyncLib/Configure.swift` (the `include/internal/` rewrite
+mapping), `scripts/vendir-preserve.txt` (the derived manifest, 245 entries),
+`scripts/vendir-upstream.json` (the sidecar bump), and three test files'
+expectations. Everything else in the migration diff is mechanical vendored
+churn the reproduction gate covers — which is what makes the migration
+reviewable at all: the human reads nine files plus the adoption evidence,
+and the machine vouches for the rest. The spike also confirmed a deeper
+simplification the migration does not need to take: reordering the pipeline
+to generate-then-sync would delete the preserve manifest entirely and yields
+the same tree — recorded here as an option for the future vendoring-tooling
+specification rather than scope for this one.
 
-**Delete `VendirSync` entirely; the vendoring procedure is a documented
-plain-command runbook.** The decisive experiment (run against the real 4.1.1
-release tree): running OpenSSL `Configure` and `make build_all_generated`
-inside the upstream checkout *before* `vendir sync` makes the copying layer
-absorb generated files through the existing include/exclude rules with no
-project-owned machinery.
+One further input beyond the spike's reach — the spike surfaces only
+what breaks, and this broke nothing: the pin metadata's machine-readable flag set carries `no-afalgeng`,
+which the tool's `Configure.flags` has never used — 29 entries against 28,
+the pin authored aspirationally in T003, the tool operational reality.
+The reconciliation lands with the pin-metadata evolution in T030 — not
+with the migration — because the gate's pin match asserts exact equality
+and ships in the gate's own pull request: unreconciled, the green first
+checkpoint could never happen. Its direction is the maintainer's
+ask-first decision under the repository's `AGENTS.md` boundaries. The
+inertness evidence is narrower than it first looks: `OPENSSL_NO_AFALGENG`
+sits in the 3.6.2 generated configuration without the flag ever being
+passed, and the byte-identical two-host reproduction carries it alike —
+but that observation belongs to the generation target in use, the
+opposite holding for a Linux-native target, the direction the defect
+correction moves generation toward; it is no safe basis for the
+decision. The durable fact is upstream's rather than the target's:
+engines are removed in 4.0 entirely — §3's forced-removal inventory —
+so the flag names nothing in the migration's target world whichever way
+the reconciliation lands; dropping the pin entry records that upstream
+fact, while adding it to the tool buys a flag whose object ceases to
+exist with the swap. The same
+review confirmed the pipeline never reads the pin
+directly — the pin is provenance of record while the sidecar and the
+tool's source are operational inputs — which is exactly why the pin match
+extends to them rather than trusting them to agree.
 
-- Measured: exact-tag shallow clone 10.45 s (55 MB `.git`); `make
-  build_all_generated` 17.22 s; `vendir sync` 7.64 s. The whole mechanical
-  pipeline is roughly half a minute before compilation.
-- Measured: 259 generated C/header files exist under the vendored roots in
-  4.1.1 before filtering; 241 survive the current filters — while
-  `scripts/vendir-preserve.txt` tracks only 100 generated files (104 entries
-  counting the project-local stubs). The generated set is not stable across
-  versions: `include/openssl/asn1err.h` is upstream-tracked in 3.6.2 but
-  generated in 4.1.1, while `providers/implementations/kdfs/hkdf.c` moves
-  the other way. The preserve manifest is brittle exactly at migration
-  time, which is when it matters most.
-- vendir-native `git:` fetching is a poor fit regardless: it fetches all tags
-  (measured 46.14 s, 182 MB before checkout versus 10.45 s/55 MB for the
-  exact-tag shallow clone), initializes OpenSSL's large test-only submodules
-  unless `skipInitSubmodules` is set (one experiment grew past 700 MB of
-  transient data), and — fatally — gives no opportunity to generate files
-  inside the checkout before copying. Its lock file would record provenance,
-  but the feature cannot be used with the winning pipeline shape.
-- The extraction location is `.vendir-cache/openssl` by deliberate reuse,
-  not coincidence: `.vendir-cache/` is already gitignored, the committed
-  `vendir.yml` `directory.path` already names exactly that path, and a
-  committed file cannot encode per-run scratch locations — so reusing it
-  means the copying configuration needs no path change at all, no
-  `.gitignore` addition, and no repoint step in the migration. Production
-  generation configures in-source there so generated files land inside the
-  single tree the mapping consumes; only the validation tree isolates
-  elsewhere.
-- The existing Configure flag set was accepted by 4.1.1 with one deprecation
-  warning (`no-padlockeng`, consistent with engine removal); the flag audit is
-  part of the runbook task, not a blocker.
-- The flag set is not version-portable by assumption. Measured against 3.6.2:
-  a Linux-target generation *enables* `afalgeng`, dropping
-  `OPENSSL_NO_AFALGENG`; `crypto/init.c` then references
-  `engine_load_afalg_int`, whose implementation (`engines/e_afalg.c`) is not
-  vendored, so the link fails. `no-afalgeng` must join the flag set for the
-  3.6.2 proof; whether 4.1.1 — where engines are gone — accepts or rejects the
-  flag is part of the per-version audit. The runbook therefore documents the
-  flag set per upstream version with evidence, never as one inherited list.
-- Deleting `VendirSync` deletes the only machine-readable home of the
-  Configure flag set; if flags then live in the runbook's prose, in workflow
-  YAML, and in the generated header, the triple-encoding desync that
-  [ADR 0003](../../ADRs/0003-algorithm-selection-triple-encoded.md) documents
-  is recreated rather than retired. The pin metadata therefore carries the
-  flag set in machine-readable form per version — one file the runbook and
-  every workflow read — and the reproduction gate asserts the committed
-  generated header agrees with it.
-- The same desync logic applies to the command sequence itself: if the
-  reproduction workflow re-encodes the pipeline in YAML, the gate verifies
-  the YAML rather than the documented runbook, and the two drift. The
-  runbook is therefore written so its command blocks are mechanically
-  extractable — one fenced block per step, no inline prose interleaved —
-  and the workflow extracts and executes those blocks verbatim. Because
-  the guide documents more than one flow, extraction is scoped
-  structurally: each flow lives in a designated section whose blocks are
-  that flow's contract — the reproduction gate executes the
-  pinned-reproduction section, the update flow's candidate-variant section
-  is what a human performing an update executes — and narrative is
-  documentation. One shared prerequisites section composes into every
-  flow's contract rather than duplicating across them, because on an
-  ephemeral runner nothing is pre-installed: the pinned copier acquisition
-  and its hash check must execute on every run. The blocks of a full
-  contract run in order in a single shell session of one named dialect,
-  since `GNUPGHOME`, `SOURCE_DATE_EPOCH`, and the cache path are shell
-  state that must survive across block boundaries. There is no second
-  encoding of the pipeline: the guide a human follows and the commands the
-  gate executes are the same bytes. One small validation helper does live
-  in the repository — committed source under `Development/Vendoring/`,
-  compiled on use with the toolchain building the package already requires
-  — but it encodes no pipeline step, because what it carries is not the
-  pipeline: the machine-format *evaluation* shell cannot express safely.
-  Strict `--status-fd` parsing in shell string manipulation is exactly the
-  class of hand-rolled parser a fail-closed security gate cannot afford,
-  and the same logic extends to archive-entry inspection, pin-metadata
-  validation, the key-distribution comparison, and the divergence audits.
-  The helper's invocations are themselves documented commands inside the
-  same extractable blocks, so the single-encoding property is untouched —
-  and evaluation is its only output: it writes neither the pin file, nor
-  the vendored trees, nor the verification keyring, and its provenance is
-  the reviewed source it compiles from rather than a downloaded blob.
-- vendir replaces each managed directory wholesale, and four files in the
-  vendored trees are project-local rather than upstream content — one
-  `Placeholder.h` or `Placeholder.c` stub in each of
-  `Sources/libcrypto/include`, `Sources/libcrypto/src`,
-  `Sources/libssl/include`, and `Sources/libssl/src`, committed so SwiftPM
-  never sees an empty
-  target directory. Three of the four sit under managed paths and are wiped
-  by `vendir sync`; `Sources/libssl/include` is outside every managed
-  directory, so that stub survives — but the runbook must recreate the
-  other three (or demonstrate and document that they are no longer needed).
-  Silently losing them makes the reproduction gate fail for reasons
-  invisible to anyone who does not know this history.
+## 4. Trust anchor: tag and tarball traceability
 
-Alternatives rejected: keeping a slim Swift generation-only helper (retains
-development targets and compilation cost for logic that is now three
-commands); a POSIX shell helper (either the script duplicates the documented
-commands as a second encoding that drifts, or it becomes the real pipeline
-and reduces the guide to prose chasing it — the extraction contract makes
-the documentation itself the single encoding, copy-pasteable and auditable
-line by line); refactoring `VendirSync` around vendir-native git fetching (keeps
-the wrapper while losing the pre-generation property that makes deletion
-possible). Every one of these is pipeline-performing machinery, which is the
-rejection's whole substance — the validation helper the design does carry
-performs no pipeline step, and the argument that rejects shell as the
-pipeline's encoding is the same argument that rules shell string
-manipulation out as its verification parser.
+**The signed tag, cross-checked at adoption against the direct-signed
+archive.** The measurements behind [ADR
+0005](../../ADRs/0005-vendoring-verification-architecture.md)'s first
+decision:
 
-## 4. Proof of origin
+- Content equality is measured, not assumed: the 4.1.1 release archive and
+  the signed tag's export contain identical content — 6,063 files each,
+  identical tree hash; the same holds for 3.6.2 (5,844 files). The tag
+  commit's full tree carries more, measured with `git ls-tree` against
+  the export: 66 export-ignored blobs plus 11 submodule gitlinks for
+  4.1.1, 60 blobs plus the same 11 gitlinks for 3.6.2 — repository
+  metadata and dotfiles (the `.github/` tree largest among them), `dev/`
+  release tooling, two test-tree `.gitignore` files, and `util/mktar.sh`,
+  none under `ssl/`, `crypto/`, `include/`, or `providers/` — with
+  `util/mktar.sh` the one entry inside a partially consumed directory:
+  generation genuinely reads `util/dofile.pl` and `util/perl/` but never
+  the archive-building script itself. The directory's consumption is
+  measured precisely, because hand enumeration measurably fails here:
+  the first hand-drafted list of this set omitted real consumers the
+  measurement then caught: generation also executes `util/mkbuildinf.pl` — the
+  generator the committed `buildinf.h` names as its producer — and
+  `util/file-from-stdout.pl`, which the `.in` template rules use, and
+  Configure reads `VERSION.dat` at the tree root, while the generated
+  error tables and object databases pull further Perl modules and data
+  files into the closure. That failure is why FR-012 defines the
+  consumed set as the generation closure derived from upstream's build
+  graph at each adoption — exact-path rather than whole-directory,
+  because `util/` itself is the standing counterexample to
+  whole-directory rules. The
+  membership measurably churns between the two versions — workflow files
+  added, renamed, and retired as upstream's CI evolves — so the set is a
+  per-version reference, never a fixed expectation. Because export and
+  archive are byte-identical, the diff
+  between the tag commit's *full* tree and the archive is exactly that
+  tag-only set — and the cross-check compares full trees, enumerated with
+  `git ls-tree` rather than `git archive`, because export-ignore
+  attributes are read from the tree being archived: a substituted tree
+  would control its own exclusions and could hide additions the vendoring
+  checkout — which applies no export-ignore rules — still consumes. The
+  measured churn is what shapes FR-012's two-tier reading: strict
+  equality against a fixed recorded set would refuse every legitimate
+  adoption, so the invariant that never varies — nothing at a path the
+  pipeline consumes — carries the machine force, while novel entries
+  inside the benign categories receive individual human examination.
+- The extended-header inspection FR-012 requires is measured feasible,
+  and the mechanism is not any stock `tar` (2026-12-20, a hostile
+  fixture crafted locally with `path` overrides and unrecognized keys):
+  macOS's `tar` applies the overrides and displays effective paths in
+  its listing — the path half is stock-visible — but suppresses the
+  metadata records themselves and every unrecognized key; core Perl's
+  `Archive::Tar` exposes neither effective names nor record contents;
+  Python 3's `tarfile` module exposes both — effective member names
+  and the complete extended-header dictionary, unrecognized keys
+  included. Python 3 is present wherever the Swift toolchain is on
+  macOS and near-universal on Linux, so the guide names it as the
+  inspection tool alongside the existing `gpg` prerequisite — one more
+  documented prerequisite rather than a bespoke parser.
+- Both artifacts for 4.1.1 are signed by the same release-automation subkey
+  (`C46ED3F2…` under primary `B146647E…`), three seconds apart. The archive
+  signature covers the bytes directly; the tag signature binds content
+  through git's SHA-1 object chain. Chosen-prefix SHA-1 collisions are
+  practical for well-resourced attackers, though exploiting one here
+  additionally requires substituting objects in transit or at the host —
+  TLS and GitHub's immutable releases stand in the way, and git's own
+  project treats signed tags as the integrity mechanism while its SHA-256
+  transition matures. The cross-check eliminates even that narrow exposure
+  at the one moment it matters: adoption.
+- OpenSSL signs its release tags in practice despite a published signing
+  policy that promises only archive signatures — measured directly on
+  `openssl-3.6.2` (tag object `f800a531…`, signed by the predecessor primary
+  `BA5473A2…`) and on `openssl-4.1.1` (measured `VALIDSIG` in the spike).
+  Practice, not policy text, is what the verification consumes — and the
+  strict evaluation never assumes the policy's shape.
+- The 3.6.2 signer is the expired predecessor primary (expired 2026-09):
+  re-verification of the adopted pin passes because GnuPG evaluates the
+  signature's creation against the key's validity window — measured with
+  controlled keys, `EXPKEYSIG`/`KEYEXPIRED` emitted alongside `VALIDSIG`,
+  exit zero, the identical pattern holding for revocation and at primary
+  level — which is why the vendoring gate, once continuous integration
+  carries it, passes against the 3.6.2 pin in pin mode from its first run,
+  and why
+  candidate authorization may not extend the same leniency: OpenPGP creation
+  timestamps are signer-asserted, so a compromised retired key could sign a
+  backdated malicious release that verification-time leniency cannot
+  distinguish. Hence the mode split the helper implements, and the
+  candidate-first-seen-after-expiry case the original pin's documented
+  exception resolved.
+- The mode split measured end-to-end on production evidence (2026-12-20,
+  `main` at `f546050`, an isolated keyring holding only the committed key
+  file): the helper accepted the real `openssl-3.6.2` tag signature in pin
+  mode — `EXPKEYSIG`, signer and primary `BA5473A2…`, exit 0 — and refused
+  the identical evidence in candidate mode with the strict-semantics
+  refusal, exit 1. The pair is the positive and negative control in one
+  run: the pin-mode acceptance is meaningful precisely because the same
+  bytes fail the mode they must fail.
+- The candidate-direction measurement on real 4.1.1 evidence (2026-12-21,
+  the same isolated-keyring shape): both artifacts verify through `gpg`
+  with exit 0 — the tag object's split payload-and-signature, and the
+  release archive against its detached signature, the archive's SHA-256
+  measuring `cb6a1080…`, exactly the pin's recorded anchor — both
+  `VALIDSIG` lines chaining to the current primary `B146647E…` three
+  seconds apart. The helper in candidate mode accepts both transcripts
+  under a pin naming the current primary — `accept: GOODSIG`, exit 0 —
+  and refuses the identical transcripts under the committed
+  predecessor-primary pin, exit 1: the 4.1.1 evidence is genuinely valid
+  and genuinely unreachable through the committed anchor, which is what
+  makes the trust-anchor switch required on any path rather than merely
+  convenient.
+- Verification invokes `gpg` directly rather than `git verify-tag`, and
+  the helper consumes gpg's own exit status — because git's exit status is
+  git's composite verdict, not gpg's, and its expired-key handling was
+  upstream-broken until git commit `90695bb` (2026-02): deployments older
+  than that report failure for exactly the expired-key signature shape the
+  3.6.2 pin carries. Measured on this project's hosts (git 2.54): the
+  command exits 0 with a transcript identical to direct `gpg` output, and
+  the helper renders the same verdicts on either transcript — a
+  version-dependent result, which is exactly why the design does not
+  depend on it.
+- The rotation's chain evidence is measured: the current primary's
+  certificate carries a certification made by the predecessor primary on
+  2026-06-01 — inside the predecessor's validity window, verifying good even
+  now — so the trust-anchor switch is authorized primarily by the key the
+  project already trusts vouching for its successor, with the
+  website-published fingerprint as the independent-channel cross-check —
+  that check performed and recorded at the switch in T032, honestly
+  unverified until it is, exactly as §2 carries it.
+- Upstream distributes its release keys as `pubkeys.asc` at
+  `https://openssl-library.org/source/pubkeys.asc` — measured serving the
+  keyring while the legacy `www.openssl.org` path answers 404 — the same
+  channel the committed key was imported from, carrying the current primary,
+  the expired predecessor, and the revoked 2014 original. The channel is
+  TLS-only and cryptographically bound to nothing already trusted, so it can
+  never *authorize* — authorization enters exclusively through the
+  human-reviewed refresh — and the per-bump comparison's divergence
+  detection inherits the same residual, stated openly.
+- Distribution practice converges on adoption-time verification as the
+  control: Arch's OpenSSL package verifies the archive signature against
+  pinned keys at build time, Gentoo through a dedicated keyring, Debian
+  through its watch configuration; the rpm maintainer documents treating
+  revocation and expiry as mostly meaningless *in their threat model*. No
+  mainstream distributor operates continuous surveillance of an upstream
+  signing key — the practice survey behind the monitor's rejection.
+- OpenSSL's release is GitHub-immutable — verified live: the release API
+  reports `immutable: true` for `openssl-4.1.1` — and `gh release
+  verify-asset` verifies GitHub's release attestation, measured succeeding
+  on the real asset. It attests GitHub's publication, not upstream
+  authorization: optional defense in depth, never the primary check.
 
-**Verify the signed release archive and use the archive as the vendoring
-source; pin its SHA-256 in reviewable metadata.** Evidence:
+## 5. Verification depth: what machines must carry
 
-- `openssl-4.1.1.tar.gz` SHA-256
-  `cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62`; the
-  detached signature verifies against release-automation subkey `C46E D3F2
-  CBEF DA1F DAAD A442 64ED 7B1D CCE7 1CB2`, certified by primary key `B146
-  647E 45A7 B339 47AB 226B 2A2C 87D1 6169 2D40`. OpenSSL's artifact-signing
-  policy covers detached archive signatures and explicitly excludes tags; the
-  website-published fingerprint is the canonical trust anchor.
-- Measured: the 4.1.1 archive and the signed git tag export contain identical
-  content — 6,063 files each, zero differences — so the archive costs nothing
-  in fidelity while gaining the contractual signature.
-- The hash and the signature do different jobs: the pinned hash proves later
-  downloads match the reviewed bytes; the signature proves the bytes were
-  authorized upstream. Automation that pins hashes without verifying
-  signatures can faithfully record a malicious artifact.
-- Distribution practice converges: Arch's `openssl` 4.1.1 package update uses
-  the archive, its `.asc`, a pinned SHA-256, and `validpgpkeys`; Gentoo
-  verifies the same signature through a dedicated keyring; Debian's watch
-  configuration verifies via `pgpsigurlmangle`. Hash-only consumers (Nix,
-  Homebrew) demonstrate the baseline, not the ceiling, for a cryptographic
-  library.
-- vendir cannot be the verification layer in this pipeline: its `http:` and
-  `githubRelease:` sources support SHA-256 checksums but no OpenPGP; only
-  `git:` sources verify signatures — unusable here because generation must
-  precede copying (section 3).
-- OpenSSL's release is GitHub-immutable (assets and tag cannot change after
-  publication) — verified live: the release API reports `immutable: true`
-  for `openssl-4.1.1` — and `gh release verify-asset` verifies GitHub's
-  release
-  attestation — measured succeeding on the real asset, whose attested digest
-  matches the pinned SHA-256 and whose tag resolves to the pinned tag object.
-  It attests GitHub's
-  publication, not upstream authorization, so it is optional defense in depth
-  in continuous integration, never the primary check.
-- The archive's `VERSION.dat` carries `RELEASE_DATE="1 Dec 2026"`, which
-  feeds `SOURCE_DATE_EPOCH` for reproducible generated files. Reproducibility
-  inputs must be controlled explicitly: the epoch derivation, and ambient
-  `CC`/`CFLAGS` — which otherwise leak host-specific facts into generated
-  files such as `buildinf.h` — are pinned or cleared by the runbook, and the
-  reproduction gate runs on both macOS and Linux because the host toolchain
-  is part of the input surface. The copying tool is part of that surface
-  too: vendir's include/exclude and replacement semantics determine which
-  bytes land in the tree, so the pin metadata records the exact vendir
-  version and how it is obtained rather than leaving the copier floating.
-- Cross-host reproducibility is measured, not hoped for: the identical
-  extraction, target, flags, and epoch produce a generated tree that is
-  byte-identical between macOS and Linux *except one line of one file* — the
-  `DATE` in `crypto/buildinf.h`. `util/mkbuildinf.pl` computes it as
-  `gmtime($ENV{SOURCE_DATE_EPOCH} // time())`, so the mechanism is sound and
-  the hazard is the derivation: BSD `date` on macOS leaks the invocation's
-  time-of-day when no time component is formatted (measured producing a
-  value 31.5 hours off), and GNU `date` yields midnight in the *host's*
-  timezone, correct only by accident in UTC containers. The runbook's
-  derivation must therefore be explicitly timezone-independent — Perl, which
-  the pipeline already requires, offers `timegm` — and the reproduction gate
-  on two host families is what proves the pipeline immune to this class of
-  mistake rather than merely configured against it.
-- Verification semantics are normative, not incidental — and the rule they
-  are normative as is FR-007: this section records the measured evidence
-  behind that requirement rather than specifying it a second time, so if
-  the two ever disagree, the requirement wins. A bare `gpg --verify`
-  accepts a signature from *any* trusted key in the user's keyring, so the
-  runbook requires an isolated `GNUPGHOME` containing only the pinned key,
-  with strict `--status-fd` parsing keyed on the verifier's good-signature
-  verdict plus a `VALIDSIG` match against the pinned primary-key
-  fingerprint — the expiry and revocation reports are context feeding that
-  verdict, with semantics measured below. The matching field matters and was
-  verified against the live 4.1.1 signature: upstream signs with a subkey —
-  the real `VALIDSIG` line opens with the signing subkey's fingerprint
-  (`C46ED3F2…`) and carries the primary (`B146647E…`) only in its final
-  field — so the match is specified against the primary-key field, and an
-  implementation matching the first field would reject every legitimate
-  release. The same measurement confirmed the end-to-end design: the
-  downloaded archive hashes to exactly the pinned SHA-256 and verifies
-  good in an isolated keyring. `gpgv` is deliberately *not* an
-  accepted verifier — its own manual states it assumes every keyring key is
-  trustworthy and does not check expired or revoked keys, so it cannot
-  implement the fail-closed semantics this design requires. The OpenSSL
-  release public key is committed to the
-  repository and checked against the fingerprint, in preference to a keyserver
-  fetch, so that what verifies is what was reviewed. Verification fails
-  closed in every state that is not the verifier's own good-signature
-  verdict from the pinned key — a bad or missing signature, a signer the
-  committed material cannot answer for, an expired or revoked signer on a
-  never-seen candidate — never a relaxed check, a different keyring, or a
-  bypass flag. Validity-window states have measured semantics rather than blanket
-  rules, because the blanket forms brick the pipeline on a schedule: the
-  live signing subkey upstream expires in May 2027, and a controlled
-  experiment — signature created one second before subkey expiry, verified
-  after it — shows GnuPG emits `EXPKEYSIG` and `KEYEXPIRED` for
-  *verification-time* expiry even when the signature was made inside the
-  key's validity window, while `VALIDSIG` still appears and the verdict
-  stays good. The same shape holds for revocation, measured with a scratch
-  key revoked for compromise after signing: a pre-revocation signature
-  verifies with `REVKEYSIG` and `KEYREVOKED` emitted *alongside* `VALIDSIG`,
-  exit zero, and a "Good signature" verdict — GnuPG evaluates the
-  signature's creation against the key's validity and revocation windows
-  itself, so the window reports are context feeding its verdict, not stop
-  conditions of their own. The acceptance criterion is therefore the
-  verifier's good-signature verdict plus a `VALIDSIG` match against the
-  pinned primary fingerprint — not the absence of expiry or revocation
-  reports, since those reports accompany good verdicts by design. And
-  revocation is not hypothetical upstream behavior: the published
-  `pubkeys.asc` already carries a retirement-revoked key ("reason: key is
-  no longer used", comment "Key roll-over"), so upstream's rotation
-  practice demonstrably includes soft revocation, while the reason itself
-  appears only in human-oriented output, not the machine-readable status
-  stream. Nor is the leniency a subkey-only shape: the same measurements
-  run against the *primary's* own states — a scratch primary revoked
-  outright, and a signature re-verified after the primary's own expiry —
-  emit the identical pattern (`REVKEYSIG`/`KEYREVOKED` or
-  `EXPKEYSIG`/`KEYEXPIRED` alongside `VALIDSIG`, exit zero), which matters
-  twice over: the re-verification leniency is uniform across key levels
-  rather than accidentally true of subkeys alone, and the candidate-side
-  strict parsing can rely on those tokens surfacing primary-level states,
-  since a primary revocation invalidates every subkey it certifies.
-  What the states mean divides by what is being verified, because
-  OpenPGP creation timestamps are signer-asserted, not trusted timestamp
-  evidence. When *re-verifying an already-adopted pin* the backdating
-  question is moot — the pinned hash binds the bytes, adoption-time
-  verification is the control, and an attacker gains nothing by forging a
-  timestamp — so expiry and revocation states do not fail re-verification
-  at all, and rotation's loudest surface is the release stream moving
-  to new signing material and candidates failing closed against the
-  committed key — fail-closed makes that loud rather than silent, though
-  failure is the backstop: the per-update key-distribution comparison
-  below normally surfaces rotation before any candidate fails — with
-  the human-reviewed key refresh as the remedy either way: a reviewed key refresh
-  cures rotation and
-  expiry-advance outright, while a revocation travels inside the key
-  material, so the refresh imports rather than cures it — genuinely new
-  valid material makes the refresh the remedy as with rotation, and
-  otherwise the human re-pins to releases signed by valid material or
-  records a documented exception. When *authorizing a new
-  candidate* the signature is the sole gate, and anyone holding compromised
-  retired-subkey material could sign a malicious release today with a
-  creation timestamp backdated into the retired key's validity window —
-  which the verifier's own temporal leniency cannot distinguish from a
-  legitimate artifact, because it trusts the same signer-asserted
-  timestamps. A new candidate therefore requires the signer unexpired and
-  unrevoked *at verification time* — which costs nothing in the legitimate
-  flow, since a current release is signed by the then-current subkey, and
-  when upstream has rotated past the committed key the human-reviewed key
-  refresh is the remedy exactly as designed. One
-  definitional precision: OpenPGP revocation travels inside the key material
-  itself — a revoked key carries its revocation certificate — so "revocation
-  state" is evaluated relative to the committed key, not a live lookup.
-  "Unknown revocation state" therefore means the committed key material
-  cannot answer for the signer (a subkey the committed key does not carry,
-  or malformed or partial key material), never a network consultation. The
-  cost of a static committed key is that it cannot track upstream's
-  published key state by itself: rotation and revocation evolve in the
-  published distribution while the committed file stands still, and
-  failure alone cannot carry detection. A compromise revocation that
-  leaves the release stream signing with the same material changes no
-  signature anywhere — verification answers a mathematical question
-  about the bytes, never a custody question about the key — so no
-  candidate ever fails, and even honest rotation surfaces through
-  failure only after releases have already moved to material the
-  committed keyring cannot answer for. Secure-update design treats
-  exactly this gap as a first-class problem: The Update Framework's
-  documented security design holds that keysigning alone does not
-  protect clients once a key is compromised, and requires fast key
-  replacement and revocation propagation as an explicit principle,
-  because compromise is a threat signatures do not evidence. The update
-  flow therefore carries the detection in itself: every update first
-  compares the committed key material against upstream's published key
-  distribution, and the channel facts matter: upstream
-  distributes its release keys as `pubkeys.asc` — the canonical endpoint is
-  `https://openssl-library.org/source/pubkeys.asc`, measured serving the
-  keyring while the legacy `www.openssl.org` path answers 404 — linked
-  from the release-download page, verified live during this research,
-  carrying the
-  pinned primary and already showing revocation state evolving in the
-  published material — the same channel the committed key is imported
-  from. The comparison is structural — primary
-  and subkey fingerprints with their validity windows and revocation
-  state — since armor exports are not byte-stable across versions, and
-  it is scoped rather than literal — and scoping requires a recorded
-  reference, because the published distribution permanently carries
-  predecessor and retired primaries alongside the current one: the live
-  endpoint serves three primary certificates at research time (the
-  current signing primary, created 2026-05; its expired predecessor,
-  expired 2026-09; the revoked 2014 original), so "a new primary" means
-  nothing without a recorded answer to "new relative to what." The
-  inventory is sharper than presence, and the sharpness decides which
-  key the first pin can trust: the detached signatures on the release
-  archives themselves, listed packet by packet, show the rotation
-  happened mid-series — 3.6.2 and 3.6.3 were signed directly by the
-  predecessor primary (`BA5473A2…`, an RSA primary signing without a
-  subkey, created 2024-04, expired 2026-09-08), while 3.6.5 and 4.1.1
-  are signed by the release-automation subkey under the current primary
-  — so the vendored 3.6.2 predates the current primary's very existence,
-  and a keyring holding only the current primary cannot verify it at
-  all. The first pin therefore trusts the predecessor, verified good
-  under the measured leniency because the signature predates the
-  expiry — which makes the pin a candidate-first-seen-after-expiry in
-  the requirement's own terms, hand-authored under the documented-
-  exception discipline, its evidence the signature's consistency plus a
-  full-tree comparison against the upstream commit the repository has
-  carried since that key was valid. And the rotation's chain evidence
-  is measured rather than hoped for: the current primary's certificate
-  carries a certification made by the predecessor primary on
-  2026-06-01 — inside the predecessor's validity window, verifying good
-  even now — so the deliberate pin change the migration performs is
-  authorized primarily by the key the project already trusts vouching
-  for its successor, with the website-published fingerprint as the
-  independent-channel cross-check rather than the sole basis. That
-  reference is split for trust, never duplicated for convenience: the
-  pin metadata carries the other known primaries as a bare fingerprint
-  list that never repeats the pinned one — known is the pinned
-  fingerprint plus the list, each fact in exactly one home — and the
-  comparison demands exact set equality between the published primaries
-  and that known set. Appearance stops acceptance because primary
-  rotation is the deliberate pin change the maintainer decides, never a
-  routine refresh; disappearance stops it just the same, because a rule
-  with a silent direction would let the list rot into a ceremonial
-  archive detached from what upstream actually publishes, and symmetric
-  equality is simpler to implement and test than asymmetric subset
-  logic. The remedy either way is the same cheap human review, and the
-  list's existence grants no trust — which is exactly what makes its
-  initial entries acceptable despite arriving over the same TLS-only
-  channel as everything else: only the pinned primary ever enters the
-  committed key file and the isolated verification keyring, so a listed
-  primary cannot authorize anything whatever the channel once said.
-  Carrying upstream's full published set inside the committed key file
-  instead was rejected because it breaks every separation this design
-  keeps: verification would either trust primaries no one reviewed or
-  grow extraction machinery inside the trust path, and acknowledging a
-  new primary would mean committing an opaque armored blob into the
-  file that feeds verification rather than a one-line reviewable
-  metadata diff. Within the pinned primary's own certificate, the
-  comparison evaluates the certificate and its subkeys — fingerprints,
-  validity windows, revocation state — against what upstream publishes
-  about that key.
-  The comparison also fails closed and stays read-only. A distribution
-  that cannot be fetched or parsed stops acceptance exactly as divergence
-  does: the comparison is the sole detector of a compromise revocation,
-  so a detector that passes when it cannot look certifies nothing, and
-  suppression of the channel is precisely what an attacker who knows it
-  is watched would attempt. And the published material is inspected
-  read-only — `gpg --show-keys` or equivalent — never imported into the
-  keyring that verifies candidates: that keyring's content is exactly the
-  committed key material, because anything else in it would authorize
-  candidates under keys no human reviewed, bypassing the refresh
-  discipline the comparison exists to trigger. Any
-  divergence stops acceptance until human review brings the committed
-  reference current — refreshed key material for the pinned key's own
-  evolution, an updated list for upstream's primary-set changes. The
-  channel's residual risk is stated rather than assumed away: key
-  material distributed over TLS alone is not cryptographically bound to
-  anything already trusted, so what the channel carries can never
-  *authorize* — authorization enters
-  exclusively through the human-reviewed refresh, exactly as it did for
-  the initial committed import — and detection inherits the same
-  residual risk, divergence detection being only as honest as the
-  channel's current content. Executing the comparison only when a human
-  updates would make detection wait for whenever the next update happens
-  — upstream's two-month patch cadence only if every release is taken,
-  longer whenever one is skipped — so a scheduled monitor executes it
-  daily in between — but the
-  scheduler's own documentation governs what that buys: continuous-
-  integration schedules are best-effort, delayed or dropped under load
-  and silently disabled in documented shapes, and a disabled schedule
-  leaves no red run behind. The monitor therefore shrinks *expected*
-  latency from months toward days — never the worst case, which a
-  silently disabled schedule leaves bounded only by the next
-  human-performed update — so it is surveillance without ever being a
-  guaranteed control, and the guaranteed floor stays exactly where the
-  design's only hard requirement is: the mandatory comparison inside
-  every update-flow execution. The comparison is cheap, catches rotation
-  ahead of the first failed candidate, and is the only mechanism that
-  catches a compromise revocation at all; what candidate failure still
-  catches, loudly and closed, is rotation alone — a same-material
-  revocation never produces a failure anywhere, which is exactly why the
-  comparison is mandatory rather than advisory.
-- The pinned hash and the signature divide labor across time. For the
-  currently vendored release, the pinned SHA-256 proves later executions match
-  the reviewed bytes. For a newly published candidate nobody has pinned
-  yet, no pin can exist yet: the signature is what authorizes the candidate,
-  the computed hash is recorded in the pull request as a *proposed* pin, and
-  human review adopts it. A design that treats the hash as pre-verifiable for
-  unseen releases is self-contradictory.
-- Beyond origin, acceptance includes the divergence audits against the pin
-  a candidate succeeds, because provenance says nothing about what a
-  release contains. The first audit is selection coverage — whether the
-  committed copying selection still covers what upstream publishes. The
-  hazard is structural: both sides of the byte-for-byte reproduction reuse
-  the same committed filters, so a file the filters omit reproduces green
-  on an incomplete tree, and absence would otherwise surface only through
-  an incidental compile or link error. The hazard is measured, not
-  hypothetical: the committed `ssl` block enumerates subdirectories
-  (`ssl/statem`, `ssl/record`, `ssl/rio`, `ssl/quic`) rather than globbing
-  recursively, and 4.1.1 ships a new `ssl/ech/` subtree — five
-  implementation files behind a default-on feature — that the enumeration
-  does not cover. The detector is a base-versus-candidate inventory
-  comparison performed before filtering: every file upstream newly
-  publishes within the selection's scope is classified as copied into the
-  vendored output or intentionally excluded, and an unclassified file
-  stops acceptance. The audit's scope is derived from the committed
-  selection — source-extension files under the subtrees `includePaths`
-  draws from, plus any top-level entry upstream newly introduces — rather
-  than hand-maintained, because a fourth encoding of the selection would
-  desync exactly as ADR 0003 warns, and scope discipline is what keeps the
-  loud failure a signal rather than noise: upstream adds files constantly
-  outside the subtrees the selection draws from — its test tree,
-  documentation, build metadata — and because those files never enter the
-  structural scope at all, an unscoped audit would fail on every release
-  while the scoped one stays quiet. Within the scope the rule is purely
-  structural and names carry nothing: the committed exclusion patterns
-  are the intentional-exclusion record most test-named sources already
-  match, and a source file inside a covered subtree matching no
-  exclusion is unclassified whatever it is called — a test-named source
-  upstream drops into a covered subtree stops acceptance exactly like
-  any other unclassified file, because the alternative is a silent drop
-  dressed as noise discipline.
-- The second audit is the algorithm surface — whether upstream's
-  configurable options moved underneath an unchanged flag set. The surface
-  is deeper than the option names, and two independent layers cover it —
-  the diff steps themselves execute nothing upstream, reading only text
-  the pipeline already handles. The textual layer:
-  Configure's disablable declarations are not the whole semantic surface —
-  the `%disabled` defaults table, the `@disable_cascades` dependency
-  table, and the `%deprecated_disablables` registry where options become
-  tolerated no-ops are equally plain-text Perl structures, and all four
-  diff mechanically; a default flipping or a cascade edge moving — the
-  `no-blake2`-to-Argon2 cascade is a live example of the shape — changes
-  what the same carried flags *mean* while leaving every option
-  declaration byte-identical, so a declarations-only diff would certify
-  nothing. The effective layer: the candidate's generated `configuration.h`
-  `OPENSSL_NO_*` macro set diffed against the committed base's generated
-  header directly — the ground truth of what the flags actually produced,
-  independent of how upstream rearranged the machinery that produced it.
-  Empty comparisons mean the carried-forward flags mean what the audit
-  established; any delta — the expectation for a new minor or major
-  series — requires the documented human decision of section 6's feature
-  governance before acceptance.
+**Three machine checks; everything else human-read.** Evidence:
 
-Alternatives rejected: commit-only pinning (no upstream authorization proof);
-signed-tag verification as the primary mechanism (outside the signing policy's
-coverage); dual tag-plus-archive verification with a retained evidence bundle
-(redundant — same key, identical content — and recreates the heavyweight
-ceremony this design deliberately leaves behind; verification output lives in
-continuous-integration logs and the small pin metadata, not in committed
-transcripts).
-
-## 5. Generated-configuration correctness
-
-**Generate once from a small project-owned Configure target — committed in
-`Development/Vendoring/`, inheriting upstream's `linux-x86_64` and overriding
-nothing but the bignum-width selection, copied into the extracted tree before
-each `Configure` — plus per-platform `.define(..., .when(platforms:))` in
-`Package.swift`.** The measurement behind this was run on real 4.1.1 output: identical flag sets
-configured as `darwin64-arm64-cc`, `linux-x86_64`, `ios64-xcrun`, and
-`linux-arm64ilp32` produce `configuration.h` files differing only in the
-OS-identity macro, `OPENSSL_NO_ASYNC` (iOS targets), the bignum-width
-selection, and `RC4_INT`; `dso_conf.h` differs only in `DSO_EXTENSION`.
-Everything else is byte-identical.
-
-`RC4_INT` is not a performance-only detail: RC4 is
-enabled, `RC4_INT` is the field type of the *public* `RC4_KEY` struct, and
-`linux-arm64ilp32` carries `RC4_CHAR` — which is exactly why the width
-correction does not adopt that stock target. Inheriting `linux-x86_64`
-keeps `RC4_INT` the `unsigned int` the current vendored configuration
-already emits, so the project-owned target is the pairing the choice
-requires — correct width with a compatible `RC4_INT` — and neither a
-silent layout change nor a generation-time `RC4_INT` normalization arises
-at all. This belongs to the same public-ABI inventory as the `BN_ULONG`
-typedef change below.
-
-Measured defects of the current fixed-`darwin64-arm64-cc` output:
-
-- `OPENSSL_SYS_MACOSX` is baked into the public header, so Linux compile units
-  see it alongside the auto-detected `OPENSSL_SYS_LINUX` (the latter comes
-  from compiler predefines via `e_os2.h`). A correction relative to the
-  `OPENSSL-4` branch's analysis, verified here against the generated output:
-  TCP Fast Open is default-disabled upstream (`OPENSSL_NO_TFO` is emitted
-  even without flags), so the macOS-first branch hazard in `bio_tfo.h` is
-  dormant rather than live — but the wrong-identity macros remain incorrect
-  input to any code that inspects them, now and as upstream evolves.
-- `SIXTY_FOUR_BIT_LONG` asserts `unsigned long` is 64-bit. Apple Watch
-  hardware (`arm64_32`) is ILP32 — 32-bit longs — so `BN_ULONG`/`BN_BYTES`
-  misdescribe the type and bignum arithmetic is silently wrong on device.
-  Crucially, watchOS *simulator* is LP64: the ABI split happens inside one
-  SwiftPM platform, so no `.when(platforms:)` condition can ever express it.
-  Overriding the width selection to `SIXTY_FOUR_BIT` (`unsigned
-  long long`, 64-bit on every supported ABI) in the project-owned target —
-  the width configuration upstream itself uses on 64-bit Windows —
-  eliminates the variance instead of dispatching it.
-- `OPENSSL_SYS_MACOSX` and `OPENSSL_NO_ASYNC` are `#ifndef`-guarded in the
-  generated header, so a generation that does not bake them in can receive
-  them per-platform from `Package.swift` — the same mechanism the project
-  already uses for `_GNU_SOURCE`. Two refinements measured against upstream
-  target definitions:
-  - The platform mapping must be exact, not familial. Upstream's own targets
-    emit `OPENSSL_SYS_MACOSX` for macOS only; `ios-common` sets
-    `sys_id => "iOS"` (emitting `OPENSSL_SYS_iOS`); and 4.1.1 has *no* tvOS,
-    watchOS, or visionOS targets and therefore no upstream identity macros for
-    them — silence is upstream's own answer there, pending an audit of whether
-    `OPENSSL_SYS_iOS` is consumed anywhere that matters. `OPENSSL_NO_ASYNC`
-    belongs on every non-macOS Apple platform, since the iOS-family targets
-    are the only upstream guidance for them. Note that the current tree bakes
-    `OPENSSL_SYS_MACOSX` into *every* platform's compile — including iOS — so
-    correcting this changes real preprocessor selection on the iOS family
-    (for example in `o_time.c`), which is the intent of the fix but must be
-    documented as a behavioral delta rather than treated as a no-op.
-  - Moving the identity macro out of the baked public header is
-    consumer-visible in a way that is easy to get wrong: `Package.swift`
-    compile settings apply to the package's own targets only and do not
-    propagate to dependents, and `e_os2.h` auto-detects Linux but no Apple
-    platform — so a raw-C consumer such as `swift-tor`, left to itself, sees
-    *no* identity macro at all after the fix, having previously seen the
-    (wrong-on-most-platforms) baked one. The honest restoration is a
-    compiler-conditional identity block normalized into the generated header
-    during generation — the same philosophy as upstream's own
-    compiler-predefine detection — or a documented consumer requirement;
-    the regeneration task decides with the `swift-tor` inventory as evidence.
-- The width correction changes a public type on every platform, not just the
-  broken one: `BN_ULONG` becomes `unsigned long long` where LP64 platforms
-  previously had `unsigned long`. Width and value range are identical, but
-  type identity is not — Swift imports the type differently (`UInt` versus
-  `UInt64`), and C consumers with `unsigned long *` aliasing assumptions get
-  incompatible-pointer diagnostics. The uniform width is the default rather
-  than a foregone conclusion: no `.when(platforms:)` condition can express
-  the arm64_32 split, but a compiler-conditional width block keyed on
-  `__LP64__` — preserving `unsigned long` where it is already correct and
-  correcting only the ILP32 half — is a transformation of the same
-  generation-time class this design already accepts for the identity macros
-  and `DSO_EXTENSION`, and upstream's own UEFI escape hatch shows the header
-  structure anticipates width varying within one configuration. What the
-  uniform choice buys is one type everywhere and no additional normalization
-  surface; what it costs is the LP64 type-identity break. The regeneration
-  task decides between them with the inventory as evidence — an inventory
-  covering the impact on the raw bindings and on `swift-tor`'s usage, whether
-  the `no-asm` 128-bit multiply path in `bn_local.h` (`BN_ULLONG`-gated)
-  changes code selection, and the documented outcome, all before the probes
-  are declared green.
-- The measured "four-macro delta" above is a 4.1.1 measurement. It does not
-  transfer to the 3.6.2 proof: engine-era differences (section 3's
-  `afalgeng` link failure being the concrete instance) mean the 3.6.2
-  regeneration has its own version-specific delta, discovered empirically
-  during that task rather than extrapolated from the target version.
-- The one irreducible macro is `DSO_EXTENSION` — an unguarded string literal.
-  Dynamic provider-module loading is in scope (`MODULESDIR` is a live
-  `cSettings` define today), so the decision cannot wait for the feature
-  matrix: the 3.6.2 regeneration task must first decide module-loading policy
-  with evidence and either normalize `dso_conf.h` compiler-conditionally
-  during generation or document the chosen alternative, verified by an Apple
-  provider-loading regression test. Otherwise the "known-good" proof itself
-  regresses Apple provider loading by baking `.so` where `.dylib` belongs.
-- Upstream itself sanctions multi-architecture single configurations: the UEFI
-  escape hatch in `configuration.h` deliberately skips the width macros so one
-  Configure run can serve both widths.
-
-Alternatives rejected: status quo (silent cryptographic corruption on watchOS
-hardware is not a documentation problem); Node.js-style per-architecture
-copies with preprocessor dispatch — Node pays a documented heavy tax (a 197-file
-deduplication refactor, per-arch regeneration for ~20 targets) because it ships
-assembly across a huge matrix; the measured delta here is four macros with
-`no-asm`; normalization-only patching (unnecessary once the correct typedef is
-universal and the guarded macros are externally supplied).
+- The tamper experiment: a generated file was deliberately corrupted in a
+  scratch clone. Default-mode re-sync reported only upstream-file drift;
+  `--regenerate` reported the tampered file. Regeneration-and-compare is the
+  control that catches modified content — it compares against the committed
+  tree itself, so it cannot be bypassed by anything upstream of the copy
+  step, and it is exactly what the gate executes.
+- The reproduction measurement behind the epoch discipline: identical
+  inputs produce a byte-identical generated tree across macOS and Linux
+  except one line of one file — the `DATE` in `crypto/buildinf.h`, derived
+  from `SOURCE_DATE_EPOCH` by `gmtime` — where the hazard is host-specific
+  date implementations: BSD `date` leaks invocation time-of-day and GNU
+  `date` yields midnight in the host's timezone. The pipeline's actual
+  mechanism avoids host derivation entirely: the epoch is converted once
+  at pin time and committed in the sidecar as `committedAtEpoch`, so
+  regeneration consumes a frozen integer and no host date implementation
+  is ever consulted — the epoch being the commit's committer timestamp,
+  `%ct`, never the author timestamp or any wall-clock reading, measured
+  equal on the 3.6.2 pin: commit `fe686e15…` carries committer timestamp
+  1775564277, exactly the sidecar's recorded value — with the two-host gate proving the rest of the
+  pipeline immune to the class rather than configured against it. Ambient
+  compiler environment (`CC`, `CFLAGS`, and their ilk) does leak host
+  facts into generated files — `buildinf.h` embeds compiler flags — and
+  the leak is measured, not hypothetical: a regeneration executed with
+  `CFLAGS=-DREVIEW_ENV_LEAK_TEST` set, in a scratch clone of `main`,
+  completed with no error or warning and left exactly one file changed,
+  the `buildinf.h` compiler-flags string losing `-O3 -Wall` and gaining
+  the test value — a maintainer with `CFLAGS` exported would commit a
+  different `buildinf.h` without any sign of it, and the first notice
+  would be the gate's red. The exposure is wider than compiler flags:
+  upstream's 4.1.1 Configure reads about twenty-five environment
+  variables — `CC`, `CFLAGS`, `CPPFLAGS`, `LDFLAGS`, `CROSS_COMPILE`,
+  `AR`, `RANLIB`, `PERL`, `BUILDFILE`, the seven `__CNF_*` names, and
+  more — and one of them, `OPENSSL_LOCAL_CONFIG_DIR`, loads additional
+  configuration templates, which are Perl code, from whatever directory
+  it names. The scrub therefore lives inside the tool rather than in any
+  procedure step a maintainer can forget: the tool passes its inherited
+  environment through today, and the gate task teaches generation to
+  spawn with an explicit allowlist — `PATH`, `HOME`, `TMPDIR`, and the
+  toolchain's own requirements, never a blocklist of variable names,
+  which upstream's Configure can always outgrow — printing one line per
+  variable dropped, recognition-free: the allowlist names what survives,
+  so what is dropped is known by subtraction and never by a list of
+  generation-affecting names, which would itself be the forbidden
+  blocklist — so the ignoring is visible
+  rather than silent. The gate itself deliberately carries no second
+  allowlist: two lists can drift apart, and a gate-side scrub would mask
+  a broken tool scrub. It proves the scrub instead, executing the
+  pipeline with a generation-affecting variable deliberately set and
+  requiring the clean tree regardless — and its first green run against
+  the 3.6.2 pin doubles as the proof that scrubbing changes no committed
+  byte, the committed tree having already reproduced in a near-empty
+  container environment.
+- The 3.6.2 reproduction measured end-to-end (2026-12-20): the full
+  pipeline in a `swift:6.1-jammy` arm64 container from a fresh clone of
+  `main` at `f546050` completed in 57.8 seconds, exit 0,
+  `git status --porcelain` empty — the reproduction the gate enforces
+  passes against the committed 3.6.2 tree, and it is fast because the
+  pipeline builds only the generated files, never OpenSSL itself. Scope
+  limits, stated honestly: Linux verification is Docker on Apple Silicon —
+  GitHub-hosted runners remain unmeasured, as does Linux x86_64 for this
+  3.6.2 reproduction (the x86_64 green in §2's ledger is the 4.1.1 spike's
+  own measurement), and the gate's
+  first run is that test; and the pin-match step was not exercisable,
+  because the commit field it compares lands with T030 — the tool resolved
+  the tag to `fe686e15…`, the value that task records.
+- The prefetch's measured fetch behavior, and why the pin match extends
+  past name equality: `PreSync` reuses the cache whenever `git describe
+  --tags --exact-match HEAD` prints the configured ref — a tag *name* —
+  and otherwise clones `--depth 1 --branch` that same mutable name, then
+  rewrites the sidecar's `sha` and timestamps from whatever it fetched.
+  Nothing ever compares the checkout against an independent record: the
+  sidecar's fields — including the `lastRegenSha` the drift check trusts
+  — are self-certifying bookkeeping of what was copied. Measured against
+  the real pin the record is correct today: the sidecar names
+  `fe686e15…`, the pinned commit. But correct-by-luck is not verified,
+  and the binding is the design's addition — the gate's pin match
+  requires the recorded commit to equal the pin's, and the prefetch is
+  taught to refuse unless the checkout it prepares resolves to that
+  recorded commit and the commit's own timestamp equals the recorded
+  epoch, closing the chain from the evaluated signature to the object
+  regeneration executes. The same measurement bounds what commit
+  identity alone cannot close: the pipeline consumes the checkout's
+  working tree, not the commit object — vendir copies the working
+  tree's bytes, and regeneration executes its scripts — and a tracked
+  edit to `Configure` or a build rule changes neither the commit nor
+  its timestamp, while regeneration's own `git clean -fdx` removes
+  untracked and ignored files but never tracked content, so an edited cache would pass a commit-only assertion
+  with poisoned content intact. The refusal's third leg is therefore
+  the working tree itself: `git status` empty at the verified commit.
+  What a failed leg costs is the design's deliberate split between
+  stale and suspect. A cache checked out at a different ref than the
+  sidecar names is the routine adoption case — every version bump
+  produces exactly one — and the prefetch replaces it as it does
+  today, deleted and re-fetched without ceremony, because a refusal
+  that fires on schedule teaches delete-and-rerun as a reflex, the
+  opposite of what a refusal is for. A cache already at the named ref
+  that fails any leg is a state the pipeline cannot explain, and
+  unexplained state is exactly what verification machinery exists to
+  surface: the run refuses, regeneration never starts, and the refusal
+  names its remedy — delete the cache directory and re-run — so the
+  human sees the state once and decides, its destruction happening by
+  human hand rather than silently before anyone can ask why the cache
+  was wrong. Never repaired in place: repair would mean trusting the
+  bytes that just failed verification in order to correct themselves.
+  Two measurements bound the cost. The re-clone the remedy pays is the
+  exact-tag shallow clone measured at ten seconds in §9 — cheap, but
+  not free — which is why regeneration's failure paths must run the
+  same cache cleanup as the success path: today a Configure failure
+  exits before the final clean (`Sources/VendirSync/Regenerate.swift`),
+  so without failure-path cleanup every failed attempt during the swap
+  work would dirty the cache and trip the refusal on the next run — a
+  routinely firing refusal teaching its own bypass again. And the
+  design's hidden precondition is verified on the spike's 4.1.1 cache:
+  after a full successful generation, `git status --porcelain` and
+  `git diff HEAD` are both empty — generation rewrites no tracked
+  upstream file, so a successful run leaves the cache passing all
+  three legs and the refusal cannot fire on the pipeline's own output.
+  The third leg's definition of clean is itself attack surface, and
+  each refinement below is measured rather than hypothetical. An
+  ordinary `git status` omits ignored files — and upstream's ignore
+  rules cover exactly the generated paths the sync copies:
+  `/include/openssl/*.h` as generated templates, `/crypto/buildinf.h`,
+  `/include/crypto/*_conf.h` and more enumerate the upstream
+  `.gitignore`, while vendir copies working-tree bytes without asking
+  git what is tracked — so a payload planted at a non-manifest ignored
+  path would copy into the vendored tree behind a clean ordinary
+  status, the preserve manifest covering only the paths it names.
+  Hence the leg spells its flags out — `--untracked-files=all
+  --ignored` — because the cache's own configuration is part of the
+  suspect state and cannot be trusted to apply them. The second gap
+  is quieter still: `git update-index --skip-worktree` hides a tracked
+  edit from status and diff alike — reproduced locally, an edited file
+  invisible in both — so the leg additionally requires every
+  `git ls-files -v` line to begin with `H`. And upstream's eleven
+  submodule gitlinks fall outside the pin's binding entirely: the
+  prefetch never recurses, and the submodule state is part of what the
+  leg inspects. The strengthened leg was re-measured against the
+  spike's post-generation 4.1.1 cache: zero entries under the strict
+  status, every index line `H` — the pipeline's own output passes the
+  check that must never fire on it.
+  The addition inverts the sidecar's relationship
+  to the pipeline entirely: written complete by hand at adoption — ref,
+  commit, epoch — it becomes inputs the pipeline verifies and never
+  writes. The rewrite machinery is removed rather than left dormant,
+  because a write path that exists can fire; the wall-clock fetch
+  timestamp no check reads and the redundant ISO timestamp form —
+  generation consumes only the epoch — are deleted with it; and the
+  drift check the bookkeeping hash supported retires in favor of the
+  strictly stronger gate. The timestamp half of the refusal is not
+  redundant with the hash half: the commit's own timestamp is fixed once
+  the commit is pinned, but the sidecar's epoch is hand-written, and a
+  mistyped epoch would otherwise flow into `buildinf.h` reproducing
+  green — wrong in the same way on every host, invisible to the gate.
+- Strict parsing beyond signature evaluation was costed, not assumed away:
+  the archive-inspection implementation grew to roughly 3,000 lines against
+  a 750-line estimate — verification code that itself needs review and
+  tests — while the audits it mechanized run as about six lines of shell
+  whose output a reviewer reads, and the archive it inspected no longer
+  enters any unattended pipeline. Shell string manipulation remains
+  unacceptable for the signature transcript — a hand-rolled parser of a
+  fail-closed security gate is exactly where spliced evidence would hide —
+  which is why precisely that one evaluation stays in the compiled,
+  test-covered helper.
+- The sibling-project comparison, honestly taken: neither sibling vendoring
+  pipeline verifies signatures, and neither has performed an upstream bump
+  since migrating; one abandoned a 1,596-line check script for a ~60-line
+  workflow. Their lock files do record upstream commit SHAs — vendir's own
+  bookkeeping of what it fetched — but nothing ever checks those records
+  against an independent source, so the bookkeeping is self-certifying:
+  it documents what was copied without verifying any of it. This
+  repository's lock file is the content-free one, for a structural reason:
+  the pipeline prefetches into `.vendir-cache/` and vendir copies from
+  that local directory, so no remote fetch exists for the lock to record,
+  and provenance lives in the pin metadata instead. The siblings remain
+  evidence that verification depth beyond adoption-time checking is not
+  industry practice even among security-sensitive consumers — and this
+  design still exceeds their posture on every axis.
+- Why the audits survive as human-read rather than vanishing: the
+  selection-coverage hazard is structural — both sides of the reproduction
+  share the committed filters, so a file the filters omit reproduces green
+  on an incomplete tree — and measured (the `ssl/ech/` gap, §2). The
+  algorithm-surface audit is equally measured: the 4.1.1 generation carries
+  all 21 constitution-required disabling macros *plus eight new ones*,
+  including `OPENSSL_NO_CT_VALIDATION` — a developer-instrumentation gate,
+  not Certificate Transparency (§6) — drift that only a diff surfaces.
 
 ## 6. OpenSSL 4.x feature policy
 
 **Upstream defaults, with constitution-gated exceptions documented case by
 case; consumer-facing feature subtraction through Swift package traits is
 rejected as architecturally impossible.** The inventory was measured rather
-than assumed:
+than assumed, and the decision table in [spec.md](./spec.md) records the
+outcomes:
 
-- Genuinely new default-enabled surface in 4.x: Encrypted ClientHello (new
+- Genuinely new default-enabled surface in 4.x, audited against upstream's
+  own change records: Encrypted ClientHello (new
   public header `ech.h`, absent from the vendored 3.6.2 tree, with `no-ech`
-  opt-out — measured default-on in 4.1.1, since `ech` sits in Configure's
-  disablables and a default-flags generation compiles no `OPENSSL_NO_ECH`),
-  DTLS 1.3 (`DTLS1_3_VERSION` appears nowhere in upstream 3.6.2 — the
-  feature slipped the entire 3.x series — and exists in 4.1.1), the
-  ECH-grease options (`SSL_OP_ECH_GREASE` et al., likewise absent from
-  3.6.2), TLS 1.3 PSK/0-RTT client behavior — a pre-existing feature since
-  long before 3.x, reviewed for behavior change rather than novelty — and
-  new KDFs such as IKEV2KDF.
+  opt-out — measured default-on in 4.1.1) together with its grease options
+  (`SSL_OP_ECH_GREASE`, `SSL_OP_ECH_GREASE_RETRY_CONFIG` in the 4.1.1
+  headers); general TLS GREASE (`SSL_OP_GREASE`, RFC 8701, new in 4.1 —
+  opt-in injection of reserved values against ecosystem ossification);
+  DTLS 1.3
+  (`DTLS1_3_VERSION` appears nowhere in upstream 3.6.2 and exists in 4.1.1);
+  negotiated FFDHE key exchange for TLS 1.2 (RFC 7919, new in 4.0 — the
+  groups already sat in the default advertisement; what changed is
+  TLS 1.2's ability to use them); cSHAKE (SP 800-185); and three new
+  key-derivation families — IKEv2, SNMP, and
+  SRTP — measured present in the 4.1.1 generation's name registry
+  (`core_names.h` gains exactly `OSSL_KDF_NAME_IKEV2KDF`,
+  `OSSL_KDF_NAME_SNMPKDF`, and `OSSL_KDF_NAME_SRTPKDF` over the vendored
+  3.6.2 snapshot) with their implementations compiled in the provider.
+  Additive inert APIs arrive in the same releases — DTLS listener
+  configuration, Ed25519/Ed448 certificates in DTLS 1.2, new X.509 and CMS
+  verification flags — all reachable only by explicit invocation. The
+  RFC 8998 surface (`sm2sig_sm3`, `curveSM2`, the SM4 cipher suites) is
+  new default-on upstream surface that never reaches compilation here:
+  the constitution-gated `no-sm2`/`no-sm3`/`no-sm4` exclusions predate it.
+- ECH's standards position, verified against the IETF record: published as
+  Proposed Standard RFC 9849 after eight years of development, deployed at
+  scale — Firefox and Chrome client-side, Cloudflare server-side, with
+  implementations in OpenSSL, BoringSSL, and rustls — so it is mainstream
+  standardized surface, not experiment. It is strictly opt-in at runtime: a
+  consumer must deliberately configure it, so existing consumers are
+  unaffected. It is also the headline capability the migration exists to
+  deliver, and the original specification promised it to consumers.
+- DTLS 1.3 is the significant item that is *not* inert: version negotiation is
+  automatic, so consumers speaking datagram TLS will negotiate 1.3 with
+  capable peers without changing any code. It is RFC 9147 standards-track
+  and a security improvement, so adoption is the honest decision — but the
+  decision cannot hide behind inertness, which is why the table documents
+  it as a consumer-visible behavior change. TLS 1.2's negotiated FFDHE
+  (RFC 7919) is the lesser second: it alters negotiation only for
+  legacy-protocol connections, and only when the peer prefers the
+  finite-field groups upstream's advertisement orders last — real enough
+  to document, too marginal to gate on.
+- Certificate Transparency needs no decision because nothing about it
+  changed: the implementation (`crypto/ct/`, `ct.h`) is compiled in the
+  vendored 3.6.2 and remains compiled in 4.1.1, the constitution lists CT
+  among the required API surfaces, and upstream's 4.x change records
+  neither deprecate nor remove it. The macro `OPENSSL_NO_CT_VALIDATION`
+  in the generated configuration is unrelated despite the name: it gates
+  `ct-validation`, a developer-only build mode instrumenting constant-time
+  code for valgrind memory checking — Configure probes for
+  `<valgrind/memcheck.h>` when the mode is explicitly enabled and
+  hard-fails without it. Default-off upstream, so the macro's presence is
+  stable across generation hosts and no consumer-facing surface is
+  affected.
 - Not new: QUIC (default-enabled since 3.2, already enabled in the vendored
   3.6.2 build); HPKE (`hpke.h` already present in 3.6.2).
+- Pre-existing surface reviewed for behavior change rather than novelty:
+  TLS 1.3 PSK and 0-RTT resumption, compiled in both versions — upstream's
+  4.x change records carry no negotiation or acceptance-behavior change
+  for them, so the review found none to document.
+- Explicit (non-named) curve parameters: the measured 4.1.1 generation
+  carries `OPENSSL_NO_EC_EXPLICIT_CURVES` with no project flag — upstream's
+  own tightening, compiling the X9.62 explicit-parameter form out of key
+  and certificate handling. The form is essentially unused in real-world
+  certificates and keys, which is what makes upstream's direction costless
+  to adopt: nothing a consumer plausibly holds depends on it.
+- The post-quantum row's evidence lives in §5 rather than here: the 4.1.1
+  generation carries all 21 constitution-required disabling macros,
+  measured — the verification the decision table's "verified at every
+  adoption audit" phrase operationalizes through FR-011's surface diff.
 - Default-disabled upstream, so no decision is needed: TFO, KTLS, SCTP,
-  compression, `sslkeylog`, CT validation, weak ciphers, and — newly tightened
-  in 4.x — deprecated elliptic curves in TLS negotiation.
+  compression, `sslkeylog`, weak ciphers, and — newly tightened in 4.x —
+  deprecated elliptic curves in TLS negotiation.
 - Upstream's dependency cascades resolve some interactions for free: the
   project's `no-blake2` already cascades to disable Argon2 in both versions.
 - Forced removals (no choice exists): engines and SSLv3 are gone in 4.0.
+- Distribution practice confirms the shape: Debian's packaging of the
+  OpenSSL 4.0 alpha disables exactly the same small legacy set it has
+  carried for a decade (`no-idea no-mdc2 no-rc5`) and nothing else — riding
+  upstream defaults behind a small documented exception list is what a
+  library serving unknown downstream consumers does, and the constitution's
+  algorithm-selection policy is already exactly such a list. The
+  least-functionality principle (NIST 800-53 CM-7, ENISA guidance) targets
+  systems with a defined task; this package deliberately ships raw bindings
+  for consumers it cannot enumerate, so its level of application is the
+  algorithm family, where the constitution already applies it.
+- The trait investigation produced a correction rather than a design.
+  SwiftPM's documented contract is that traits are strictly additive and
+  union graph-wide, while OpenSSL's feature macros are negative
+  (`OPENSSL_NO_X` *removes* surface): an opt-out trait violates the contract
+  directly and strips API from every dependent at once, and no additive
+  trait can enlarge the compiled ceiling. Feature selection is therefore
+  generation-time and uniform for all consumers; `swift-secp256k1`'s
+  positive-macro module pattern does not transfer, because its macros
+  compile additional self-contained modules in rather than carving surface
+  out.
 
-The trait investigation produced a correction rather than a design. The
-maintainer asked for trait flexibility following `swift-secp256k1`'s
-`ENABLE_MODULE_*` pattern, but the models are incompatible at a
-specification level, not merely in implementation detail:
+## 7. Generated-configuration correctness
 
-- SwiftPM's documented contract is that traits are strictly additive —
-  *enabling a trait must not remove API* — and trait enablement unions across
-  the whole dependency graph. OpenSSL's feature macros are negative:
-  `OPENSSL_NO_X` *removes* surface. An opt-out trait defining such a macro
-  therefore violates the contract directly, and the graph-wide union means
-  one dependent enabling it strips the raw API out from under every other
-  dependent that uses it. There is no scoping mechanism — a dependent cannot
-  even express "subtract this for me alone".
-- The inversion does not exist either: code compiled out at generation time
-  cannot be recompiled in by a downstream define, and the generated
-  `OPENSSL_NO_*` definitions cannot be undefined from outside. No additive
-  trait can enlarge the compiled feature set beyond the generation-time
-  ceiling, and no valid trait may shrink it. Feature selection is therefore
-  generation-time and uniform for all consumers; the feature matrix records
-  decisions, and consumers needing different surface need a different
-  packaging mechanism (deferred — see tasks).
-- `swift-secp256k1` can use its pattern because its macros are positive
-  (`ENABLE_MODULE_X` compiles *additional* self-contained modules in) and its
-  defaults compile them out. Nothing about that success transfers to
-  negative-macro feature subtraction.
+The evidence base for the post-migration correction (tasks T006/T036),
+measured on real 4.1.1 output: identical flag sets configured as
+`darwin64-arm64-cc`, `linux-x86_64`, `ios64-xcrun`, and `linux-arm64ilp32`
+produce `configuration.h` files differing only in the OS-identity macro,
+`OPENSSL_NO_ASYNC` (iOS targets), the bignum-width selection, and `RC4_INT`;
+`dso_conf.h` differs only in `DSO_EXTENSION`. Everything else is
+byte-identical. The defects of the current fixed-`darwin64-arm64-cc` output:
 
-Alternatives rejected: freeze at 3.6.2's effective surface (accumulates parity
-debt and fights upstream's tested defaults); keep upstream defaults with no
-governance (abdicates the constitution's documented-exception discipline);
-disable new surface by default (reduces consumer capability — ECH is a privacy
-feature the industry is actively deploying — for marginal attack-surface gain
-in code that is dormant unless the application opts in); subtractive opt-out
-traits (violates SwiftPM's additive-trait contract, removes API graph-wide).
+- `OPENSSL_SYS_MACOSX` is baked into the public header, so Linux compile
+  units see it alongside the auto-detected `OPENSSL_SYS_LINUX` — wrong
+  input to any code that inspects it, now and as upstream evolves.
+- `SIXTY_FOUR_BIT_LONG` asserts `unsigned long` is 64-bit. Apple Watch
+  hardware (`arm64_32`) is ILP32 — 32-bit longs — so bignum arithmetic is
+  silently wrong on device. Crucially, watchOS *simulator* is LP64: the ABI
+  split happens inside one SwiftPM platform, so no `.when(platforms:)`
+  condition can ever express it. Overriding the width selection to
+  `SIXTY_FOUR_BIT` (`unsigned long long`, 64-bit on every supported ABI) —
+  the width configuration upstream itself uses on 64-bit Windows —
+  eliminates the variance instead of dispatching it.
+- `RC4_INT` is the field type of the *public* `RC4_KEY` struct, and the
+  stock `linux-arm64ilp32` target carries `RC4_CHAR` — which is why the
+  correction does not adopt that target. Inheriting `linux-x86_64` keeps
+  `RC4_INT` the `unsigned int` the current configuration already emits, so
+  neither a silent layout change nor a generation-time `RC4_INT`
+  normalization arises at all.
+- The width correction changes a public type on every platform, not just the
+  broken one: `BN_ULONG` becomes `unsigned long long` where LP64 platforms
+  previously had `unsigned long` — width and range identical, type identity
+  not (Swift imports `UInt` versus `UInt64`, and strict C consumers get
+  incompatible-pointer diagnostics). The correction task decides between the
+  uniform type and a compiler-conditional width block keyed on `__LP64__`
+  with the consumer inventory as evidence.
+- Moving the identity macro out of the baked header is consumer-visible:
+  `Package.swift` compile settings do not propagate to dependents, and
+  `e_os2.h` auto-detects Linux but no Apple platform — so a raw-C consumer
+  such as `swift-tor` would see *no* identity macro at all after the fix.
+  The honest restoration is a compiler-conditional identity block or a
+  documented consumer requirement, decided with the `swift-tor` inventory.
+- The platform mapping must be exact, not familial: upstream emits
+  `OPENSSL_SYS_MACOSX` for macOS only, `OPENSSL_SYS_iOS` for iOS, and has
+  *no* tvOS, watchOS, or visionOS targets at all — silence is upstream's own
+  answer there, pending the consumption audit.
+- The one irreducible macro is `DSO_EXTENSION` — an unguarded string
+  literal, `.so` where Apple platforms need `.dylib` semantics — decided
+  with module-loading policy evidence in the correction task.
 
-## 7. Automation credential model
+Alternatives rejected: status quo (silent cryptographic corruption on
+watchOS hardware is not a documentation problem); Node.js-style
+per-architecture copies with preprocessor dispatch (a documented heavy tax
+Node pays because it ships assembly across a huge matrix — the measured
+delta here is four macros with `no-asm`); normalization-only patching
+(unnecessary once the correct typedef is universal and the guarded macros
+are externally supplied).
 
-*Sections 7 and 8 investigate the update-automation feature this spec
-deliberately defers — see the plan's Deferred work. They are preserved
-because the future spec will build on the investigation: the GitHub
-constraint analysis was expensive to establish and is largely accurate
-still. Nothing in these two sections is part of this feature's design.*
+## 8. Validation depth
 
-**Investigated design center: `GITHUB_TOKEN`-opened pull requests with a
-personal access token only as escalation — never validated, and simplified
-in prospect by documentation published since.** GitHub documents that
-events caused by `GITHUB_TOKEN` do not start new workflow runs — with one
-pull-request-shaped exception, documented in GitHub's workflow-triggering
-reference and verified there on 2026-12-13: `pull_request` events of the
-`opened`, `synchronize`, and `reopened` types *do* create workflow runs
-when a workflow using `GITHUB_TOKEN` creates or updates the pull request,
-but the runs start in an approval-required state that a user with write
-access releases with one click. That documented behavior undercuts the
-premise this design center was investigated around — a maintainer
-must review every update proposal in person regardless, so one additional
-click releasing perfectly ordinary required checks is nearly free, and the
-future automation spec should be substantially simpler than the design
-investigated here. The older documented exception on which the
-investigation rested is that `workflow_dispatch` and `repository_dispatch`
-events *do* start runs
-even when the actor is `GITHUB_TOKEN`. Three further documented constraints
-shape the design:
-
-- GitHub's required-status-checks documentation states that checks from
-  `workflow_dispatch` runs do not appear in a pull request's checks section
-  and do not satisfy required checks in a branch ruleset — only
-  `push`/`pull_request`-family events count. The dispatch mechanism can
-  therefore produce green runs that cannot gate a merge; whether this
-  repository's protection configuration makes that fatal is exactly what the
-  spike must determine before the design hardens. The human
-  close-and-reopen fallback — or the recorded escalation to a personal
-  access token — is a designed path, not an embarrassment.
-- Creating pull requests with `GITHUB_TOKEN` at all requires the repository
-  or organization setting "Allow GitHub Actions to create and approve pull
-  requests"; enabling it is a permission broadening that the repository's
-  Actions policy requires to be justified and recorded.
-- `.github/AGENTS.md` once recorded a `BOT_TOKEN` requirement reflecting an
-  older understanding of the dispatch rules — including the flatly incorrect
-  claim that the default token cannot start other workflow runs at all. The
-  false claim has been corrected in place and the older credential guidance
-  disclaimed there pending this spec's successor, because the positive
-  replacement depends on the design that spec will choose; writing it down
-  is that spec's deliverable, not something to improvise against the file's
-  history or in violation of it.
-
-Independently of credentials, least privilege forces a job split: the job
-that runs untrusted upstream build code (Configure, `make`, tests on a
-downloaded archive) is read-only and holds no write token; the job that
-creates the pull request never executes upstream
-code. A valid signature proves authorship of the archive, not benignity of
-its build system. Because the pull request must carry regenerated vendored
-trees — a pin-only proposal cannot pass the byte-for-byte reproduction gate
-and would not exercise the downstream job — the trees cross the trust
-boundary as continuous-integration artifacts: the write job verifies the
-hand-off against a manifested hash list and re-verifies the archive's hash
-and signature itself (neither executes upstream code), while the deeper
-integrity backstop is the reproduction gate itself — triggered on the pull
-request, it regenerates independently from the pinned inputs and fails on
-any divergence. Test outcomes need the same independence: the upstream
-validation suite executes as its own read-only workflow against
-the pin the branch carries, because the read job's own validation-tree run
-is read-job output — fail-fast triage, never authority — and a compromised
-read job reporting green tests that never ran green would otherwise hold
-the one evidence channel no control covers. But the backstop has a circularity that must be designed
-out, not admired past: the pin file crosses the same trust boundary, and
-it *controls the inputs the gate regenerates from* — a compromised read
-job writing flags, fingerprint, or copier fields into the pin would be
-faithfully reproduced rather than caught. The write job therefore treats
-the committed base pin — human-reviewed, on the default branch — as the
-only trusted input: it rebuilds the candidate pin itself from that base,
-updating solely the fields it verifies with its own hands (the version
-and the archive hash, against the *committed* key), and it refuses to
-cross any change to the Configure flag set, the signing fingerprint, or
-the copier pin — those are algorithm-selection and trust-anchor decisions
-automation may never make, so a release that genuinely needs them never
-becomes a mergeable-looking proposal: a removed option the carried flags
-still name fails generation into the tracking issue, a changed option
-surface holds the proposal at the audit-required label, and a human
-authors the flag change first either way. Within
-this model the read job's Configure option-surface diff is advisory
-evidence for the reviewer, never authority: the write job computes the
-declared layer of section 4's comparison itself — the option
-declarations are static archive files, readable without executing
-anything — against the candidate archive it verified with its own
-hands, and forces audit-required whenever the series changes or that
-layer differs. The effective layer cannot be computed that way at all:
-the generated `configuration.h` it compares exists only because
-upstream's Configure executed, so its evidence is the generated header
-riding inside the integrity-bound artifact tree — read-job output,
-advisory like the rest of the read job's evidence, never authority —
-while the reproduction gate regenerates the same header independently
-on the pull request, which is what binds the effective layer for real. What the backstop then genuinely guarantees is
-strong but honestly stated: a compromised read job cannot smuggle anything
-through the vendored churn, and its only remaining influence is the small,
-fully human-reviewable pin diff — which is exactly the surface a reviewer
-reads line by line. One boundary rule is load-bearing and easy to miss: a
-workflow run executes the workflow files *of the ref it runs on*, so if
-upstream-influenced artifacts could carry `.github/workflows/**` changes
-onto the proposal branch, the validation would run
-attacker-controlled automation with repository permissions. The hand-off is
-therefore path-allowlisted to exactly the vendored trees and the pin file —
-nothing else may cross — restricted to regular files only, with `.git*`
-control files rejected at any depth and no `..` path components, because a
-symlink escapes the prefix's intent and a nested `.gitattributes` is a
-regular file *inside* an allowlisted path that a prefix-plus-regular-file
-check accepts while it rewrites how the churn renders for reviewers — and
-the entry types are validated before any extraction into a scratch
-location outside the checkout, since a hardlink or symlink archive entry
-is not the regular file it would materialize as, and member contents the
-automation only needs to read are streamed non-extractingly; and
-the write job asserts the branch it
-assembles carries no changes outside those paths *before pushing
-anything*. Pull-request bodies are
-templated from verified metadata rather than upstream-controlled strings.
-
-Four operational truths keep that model honest. First, the reproduction
-backstop exists only if it actually runs — and it runs as an ordinary
-required check: under the documented behavior this section opens with,
-the proposal's `pull_request` runs start in an approval-required state,
-and the maintainer releases them with one click during the review they
-perform regardless. Validation therefore belongs on the pull request
-itself, never in dispatched workflows, because dispatched conclusions
-cannot satisfy required checks — the first documented constraint above.
-Second, reproducibility is not benignity:
-a malicious upstream release reproduces byte-for-byte just as faithfully
-as a good one, so the pipeline's guarantee is *attributable, reviewable
-input* — the residual risk is exactly what human review of the migration
-class diff and the security-review process exist to cover, and the design
-claims nothing more. Third, everything executing on a proposal branch runs that branch's
-content — build scripts included — so every workflow that touches it, not
-only the downstream job, runs with `contents: read` and no secrets. Finally, one allowlist consequence must be honest: automation can
-never carry a `vendir.yml` change, so a release whose file set outgrows the
-committed filters must fail loudly rather than silently drop. The detector
-is the selection-coverage audit whose design, scope derivation, and
-measurement live in section 4 — the audit the manual update flow already
-performs — and automation adds only the question of who may be trusted to
-run it. The write job's audit is the fail-fast triage leg —
-it routes innocent drift to the tracking-issue path before any proposal
-opens — but its generated-file evidence is read-job output, and an audit
-whose honesty depends on the job it audits would defeat its own purpose:
-a compromised read job suppressing a new file from its listing is exactly
-the silently-incomplete tree the audit exists to catch. The authoritative
-leg is therefore the reproduction gate, which regenerates anyway and can
-classify from evidence nobody hands it: executing against a proposal
-branch, it additionally regenerates the base pin's generation stages,
-emits both pre-filter listings itself, and re-evaluates the coverage
-classification as part of its verdict — suppression in the read job's
-listing then turns the gate red rather than passing silently, the same
-division of labor as the byte-for-byte comparison, where the write job's
-artifact checks are triage and independent regeneration is the control.
-An unclassified new file means the
-trees are silently incomplete, so no proposal opens at all — the
-tracking-issue mechanism carries the file list as evidence, and a human
-lands the filter change first: extending the selection or recording the
-intentional exclusion. Alternatives rejected: a GitHub
-App (ruled out by the maintainer despite being the Renovate/Dependabot
-industry default — the operational complexity is not wanted); a personal
-access token as primary (standing user-scoped credential with a wide blast
-radius, kept only as the documented escalation).
-
-## 8. Automatic-update version policy
-
-**All stable releases including majors — with candidate-flag provenance
-defined rather than assumed.** OpenSSL's versioning since 3.0 makes patch
-releases fix-only and minor releases API/ABI-compatible within a major
-line, so most automated proposals are small and reviewable. A major-version
-pull request cannot pass continuous integration without migration work, but
-the maintainer explicitly values it as a persistent trigger rather than noise.
-The 4.1 series is upstream-supported until 2027-11-23, so even if minor
-proposals stall, the patch stream does not silently dry up. Pre-releases are
-out of scope: automation filters to stable tags.
-
-The per-version flag audit creates an apparent paradox here: flags are
-audited per version with evidence and never inherited blindly, yet
-automation must build versions nobody has audited. The resolution is that
-automation never chooses at all: the write job carries the human-reviewed
-base pin's flag set forward verbatim — it cannot do anything else, since
-the flag fields are not automation-writable — so inheritance is mechanical
-copying of a reviewed decision, not silent adoption. The audit question
-then is whether upstream's option surface moved underneath an unchanged
-flag set — and the surface is deeper than the option names alone. The
-write job compares the candidate against the audited version on the two
-independent layers section 4 defines. If both comparisons are empty, the
-carried-forward flags mean what the audit established, and the proposal
-proceeds normally with the comparisons as attached evidence. Any delta —
-the expectation for a new minor or major series — still produces the
-proposal, but the write job itself forces the audit-required label: the
-pull request carries the machine-generated diffs, stays clearly marked as
-unaudited, and the human review the process already requires becomes a
-real flag audit rather than a rubber stamp. What automation never does is silently pick flags — and
-under the pin-rebuild model it cannot even be tricked into it. Equally,
-the watcher proposes
-only candidates strictly newer than the current pin — a patch published
-for an older series must not produce a downgrade proposal — and the
-archive's own `VERSION.dat` version string must match the candidate it was
-fetched as, so a mirror replaying an older validly-signed archive under a
-new name fails closed instead of being pinned under the wrong label.
-Alternatives rejected: patch-only (silent aging within the series);
-patch-plus-minor (the maintainer preferred total visibility).
-
-## 9. Validation depth
-
-**Both upstream-reference validation and downstream `swift-tor` validation.**
-Evidence:
+**Both upstream-reference validation and downstream `swift-tor`
+validation.** Evidence:
 
 - Every distribution that rebuilds OpenSSL runs its test suite as a build
-  gate — Debian's `debian/rules` runs it per configuration, Fedora in
-  `%check`, and OpenSSL's own packaging project gates on `RUN_TESTS=1`;
-  upstream's `INSTALL.md` recommends it before production use. But the naive
-  integration is a silent no-op under this project's own flag set, and the
-  corrected design is a *separate validation tree*:
-  - The production Configure flags include `no-apps` and `no-tests`, and
-    upstream documents that the former cascades to the latter — a `make
-    test` in the generation tree builds and runs nothing, so a green result
-    certifies nothing. Enabling tests in the same Configure run is not a
-    fix either: it would bake `OPENSSL_NO_APPS`/`OPENSSL_NO_TESTS` out of
-    the generated `configuration.h` that gets vendored.
-  - The candidate generation target — the project-owned target inheriting
-    `linux-x86_64` with only the width selection overridden — is a
-    deliberately non-native configuration: the investigation's measurements
-    were run with `linux-arm64ilp32`, whose injected `-mabi=ilp32` made the
-    point mechanically, and the refined target makes it structurally instead
-    — it is nobody's host, so a test-enabled version of it would certify
-    the neutral generation rather than the host-native build consumers
-    actually exercise.
-  - The validation tree is therefore a second, host-native, test-enabled
-    Configure+build — and it must be physically isolated from the production
-    generation. Configure writes `Makefile`, `configdata.pm`, and the
-    generated headers into its build location, so a second in-source
-    Configure would overwrite the production output: the subsequent `vendir
-    sync` would then vendor the host-native validation configuration
-    (LP64 width, host compiler facts) instead of the production generation's.
-    The consistent arrangement: production generation stays in-source in
-    the extracted copy, exactly as today, so generated files land inside
-    the one tree vendir's `directory.path` mapping already consumes — and
-    the *validation* generation is the one that isolates, in an out-of-tree
-    build directory off the pristine source (upstream officially supports
-    out-of-tree builds) or a second independent copy. What the validation tree
-    certifies: the upstream release, under the feature-relevant subset of
-    the migration's flag decisions, is self-consistent on a real host. What
-    it does not certify: the vendored generated configuration, the neutral
-    target's correctness, the SwiftPM build, or any platform behavior —
-    those are covered by the package matrix and the downstream job. The
-    runbook requires evidence that tests actually executed (a test-count or
-    log artifact), never a bare exit status.
-- Reverse-dependency validation is the established practice for exactly this
-  failure mode: Debian's Britney blocks library migration when any dependent's
-  tests regress; Fedora's Testing Farm runs downstream suites as pull-request
-  status checks; Rust's Crater and Apple's Swift source-compatibility suite
-  measure ecosystem impact rather than argue it. The implicit contract of the
-  raw `libcrypto`/`libssl` products lives in `swift-tor`'s C code — OpenSSL
-  4.0's removed APIs are precisely what in-repository tests cannot catch. One
-  consumer is one continuous-integration job, so the sustainability caveats of
-  ecosystem-scale fleets do not apply.
-- The closest peer cannot be the model: `swift-nio-ssl` validates vendored
-  BoringSSL through its own test suite because its Swift API *is* the vendored
-  surface; here the idiomatic layer is thin by design and `Tests/AGENTS.md`
-  already labels current coverage "smoke tests only".
-- Published vectors (Wycheproof, NIST CAVP) are `swift-crypto`'s bar for
-  primitives and the constitution's own Principle II commitment; the migration
-  honors them where exercised surface changed rather than inventing a new
-  oracle. Costs are tiered: full depth on migration-class and minor-version
-  updates, lighter validation on patch updates.
+  gate, and upstream recommends it before production use — but the naive
+  integration is a silent no-op under this project's flag set: the
+  production Configure flags include `no-apps` and `no-tests`, and the
+  former cascades to the latter, so a `make test` in the generation tree
+  runs nothing and certifies nothing. The validation build is therefore a
+  separate, host-native, test-enabled Configure+build, physically isolated
+  from the production generation (a second in-source Configure would
+  overwrite the production output). What it certifies: the upstream release
+  is self-consistent on a real host. What it does not: the vendored
+  configuration, the SwiftPM build, or any platform behavior — those are
+  the package matrix and the downstream job. The measured cost on the spike
+  host was tens of seconds for the build and about a minute for the suite —
+  cheap enough that no tiering decision is needed for adoption-time use.
+- Reverse-dependency validation is the established practice for exactly
+  this failure mode: Debian's Britney blocks library migration when any
+  dependent's tests regress; Fedora's Testing Farm runs downstream suites
+  as pull-request checks. The implicit contract of the raw
+  `libcrypto`/`libssl` products lives in `swift-tor`'s C code — the
+  removed-API and integration-class breakage that in-repository coverage,
+  which exercises only the thinnest slice of the raw surface, cannot catch.
+  One consumer is one continuous-integration job, so the sustainability
+  caveats of ecosystem-scale fleets do not apply. The spike measured it
+  green on macOS — `Build complete!` with all suites passing.
+- Published vectors (Wycheproof, NIST CAVP) remain the constitution's
+  Principle II commitment where exercised surface changed, anchored to
+  Exception E3 rather than expanded here.
 
-Alternatives rejected: existing continuous integration only (no industry
-precedent for a rebuilt cryptographic library; structurally blind to the raw
-surface); upstream-reference-only or downstream-only (each catches a disjoint
-failure class — input incoherence versus vendored-reality breakage).
+Alternatives rejected: existing continuous integration only (structurally
+blind to the raw surface); upstream-reference-only or downstream-only (each
+catches a disjoint failure class — input incoherence versus vendored-reality
+breakage).
 
-## 10. Open implementation questions
+## 9. Rejected alternatives
 
-These are deliberately left to implementation with verification, not
-undecided design: the exact timezone-independent `SOURCE_DATE_EPOCH`
-derivation command (the hazard is understood — section 4 — the spelling is
-implementation); the `DSO_EXTENSION` / module-loading decision the
-regeneration task owns with evidence; the bignum-width choice — one uniform
-type everywhere versus a compiler-conditional block preserving `unsigned
-long` on LP64 — decided with the same inventory (section 5); whether
-`OPENSSL_SYS_iOS` is consumed
-anywhere that matters and what tvOS/watchOS/visionOS silence implies in
-practice; whether `buildinf.h`'s fixed-target metadata is
-acceptable as-is for consumers (it describes the Configure target, not any
-host — the audit confirms rather than assumes).
+**Verification-infrastructure-first sequencing** — the original
+specification's ordering, seventeen preparatory pull requests gating the
+swap. Rejected on the spike's direct evidence:
+none of them was needed to make 4.1.1 build, test, and reproduce — they
+gated by decision only — while every month of sequencing was a month
+shipping a backend upstream stopped supporting. Running an end-of-life
+cryptographic library is itself a security defect; the queue's marginal
+assurance could not justify extending that exposure. What survives of the
+queue's substance is folded into the migration path (the gate, the downstream
+job, the probes) rather than lost.
+
+**The plain-command runbook and vendoring-tool retirement as part of this
+migration** — deferred, not disproven. The design analysis remains sound and
+is preserved for the future specification whose triggers the plan records:
+generation inside the verified checkout *before* copying measured at seconds
+(`make build_all_generated` 17 s, sync 8 s, exact-tag shallow clone 10 s);
+vendir's native `git:` fetching measured unsuitable (fetches all tags, large
+test-only submodules, and no opportunity to generate before copying); the
+extraction location deliberately reuses `.vendir-cache/openssl` so the
+copying configuration needs no path change; the generated set measurably
+unstable across versions, making any hand-kept manifest brittle exactly at
+migration time; the desync argument that machine-readable pin metadata must
+carry the flag set; and the project-local `Placeholder` stubs — the three
+of the four under managed paths that vendir would wipe. The reordering simplification — generate-then-sync deleting the
+manifest entirely — was confirmed to yield the same tree. None of this is
+load-bearing for the migration, and the retirement decision now belongs to
+the future specification the triggers summon.
+
+**Tarball as the vendoring source of truth** — the distribution-standard
+shape, and the original specification's anchor — rejected for the reasons
+[ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md) records:
+the existing constitutionally-permitted pipeline is git-based, and forcing
+the tarball route would have reintroduced the sequencing cost the evidence
+showed unnecessary. The tarball retains its role as the adoption-time
+cross-check, where its direct signature covers the SHA-1 exposure.
+
+**Strict machine parsing for every verification surface, the scheduled
+keyring monitor, and the deep validation-helper roadmap** — rejected per §5
+and the decision record: the reproduction gate is the control that catches
+tampering, the parsers duplicate reviewer-read output at measured cost, no
+mainstream distributor runs continuous key surveillance, and scheduled
+continuous integration can silently disable — an alarm that can be off
+without anyone noticing is worse than an honest absence.
+
+**A long-lived integration branch, side-by-side dual copies, and partial
+migration** — all rejected on the original evidence, unchanged: the source
+replacement is a correctness boundary because upstream configures, tests,
+and releases the tree as one; two copies in one link graph produce
+static-link symbol collisions with no clean coexistence story; and the
+atomicity boundary must be the commit or pull request, never the vendir
+invocation, since vendir replaces each managed directory independently.
+`swift-nio-ssl`'s vendor-bump shape — mechanical commits apart from
+handwritten repair — remains the reviewed model the migration's commit
+structure follows.
+
+## 10. Preserved for the update-automation specification
+
+*This section is reference for the future feature the plan defers, not part
+of this feature's design. The GitHub constraint analysis was expensive to
+establish and is largely accurate still.*
+
+The investigated design center was `GITHUB_TOKEN`-opened pull requests with
+a personal access token only as escalation — never validated, and simplified
+in prospect by documentation published since: `pull_request` events of the
+`opened`, `synchronize`, and `reopened` types *do* create workflow runs when
+`GITHUB_TOKEN` creates or updates the pull request, but the runs start in an
+approval-required state a user with write access releases with one click.
+Since a maintainer must review every update proposal in person regardless,
+that click is nearly free, and the future automation spec should be
+substantially simpler than the design first investigated. The further
+documented constraints that shape it: checks from `workflow_dispatch` runs
+do not satisfy required checks in a branch ruleset — only
+`push`/`pull_request`-family events count; creating pull requests with
+`GITHUB_TOKEN` at all requires the repository or organization setting, a
+permission broadening the Actions policy requires to be justified; and
+least privilege forces a job split in which the job executing untrusted
+upstream build code holds no write token while the job creating the pull
+request never executes upstream code — with the vendored trees crossing the
+boundary as integrity-manifested artifacts, the committed base pin as the
+only trusted input, and Configure-flag, fingerprint, or copier changes
+refused crossing because those are decisions automation may never make. The
+mechanical boundary rules are preserved with it: crossing artifacts are
+restricted to the vendored trees by an exact path allowlist that rejects
+`.git*` at any depth and any `..` component, the automation branch is
+asserted before any push, and pull-request bodies are templated rather
+than composed from upstream-controlled content. The
+deeper backstop remains the reproduction gate itself, triggered on the
+pull request: it regenerates independently from the pinned inputs and fails
+on any divergence.

@@ -1,47 +1,48 @@
 ---
 feature: 002
-title: Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
+title: Provenance-verified migration to OpenSSL 4.1.1
 phase: null
 status: In Progress
-updated: 2026-12-18
-adrs: [0002, 0003]
+updated: 2026-12-20
+adrs: [0002, 0003, 0005]
 ---
 
-# Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
+# Provenance-verified migration to OpenSSL 4.1.1
 
-A vendored-backend migration plus vendoring-infrastructure replacement. The
-package moves its embedded cryptographic backend from OpenSSL 3.6.2 — whose
-series is out of upstream support — to the signed, verified 4.1.1 release,
-corrects cross-platform generated-configuration defects discovered during
-analysis, and retires the `VendirSync` tool in favor of a documented
-plain-command runbook. Backend and tooling work, no roadmap
-phase. Requirements and user-facing behavior: [spec.md](./spec.md). Ordered
-work: [tasks.md](./tasks.md). Evidence and rejected alternatives:
-[research.md](./research.md). This is a fresh specification for the same
-feature the `OPENSSL-4` branch planned; that branch is reference material and
-never merges.
+A vendored-backend migration traveling on the existing vendoring pipeline.
+The package moves its embedded cryptographic backend from OpenSSL 3.6.2 —
+whose series is out of upstream support — to the signed, verified 4.1.1
+release, corrects cross-platform generated-configuration defects discovered
+during analysis, and verifies with the compressed architecture
+[ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md) records:
+three machine checks and documented human review, not bespoke infrastructure.
+Backend work, no roadmap phase. Requirements and user-facing behavior:
+[spec.md](./spec.md). Ordered work: [tasks.md](./tasks.md). Evidence and
+rejected alternatives: [research.md](./research.md). The migration was
+executed experimentally end-to-end before this sequencing was adopted — the
+spike evidence in research.md §2 is the design's foundation.
 
 ## Technical Context
 
 **Language/Version**: Swift 6.1+, C, OpenSSL 4.1.1 · **Upstream input**:
-signed release archive `openssl-4.1.1.tar.gz`, SHA-256 pinned in reviewable
-metadata, OpenPGP-verified against the pinned OpenSSL primary-key fingerprint
-before use · **Pipeline**: plain commands — `curl`/`gh`, `gpg`, `tar`, OpenSSL
-`Configure` + `make build_all_generated`, vendir 0.47.0 for copying —
-documented in a `Development/Guides/` runbook, no project-specific executable
-orchestrating the pipeline, machine-format verification carried by the
-committed validation helper compiled from reviewed source · **Generation
-model**: one small project-owned Configure target — committed in
-`Development/Vendoring/`, inheriting upstream's `linux-x86_64` and overriding
-nothing but the width selection — injected into the extraction before
-generation, plus per-platform compile definitions and documented
-generation-time normalizations, the exact mechanism per macro decided with
-evidence ·
-**Platforms**: macOS 13+, iOS 16+, tvOS 16+, watchOS 9+ (including `arm64_32`),
-visionOS 1+, Linux · **Constraints**: no manual edits inside
-`Sources/libcrypto/**` or `Sources/libssl/**`; no new runtime dependencies; no
-new third-party GitHub Actions without approval; pre-existing maintainer-owned
-uncommitted files are never folded into migration work.
+OpenPGP-signed release tag `openssl-4.1.1`, pinned by tag-object and commit
+SHA in reviewable metadata, signature-verified against the pinned OpenSSL
+primary-key fingerprint before use, cross-checked at adoption against the
+direct-signed release archive · **Pipeline**: the existing `VendirSync` tool —
+prefetch into `.vendir-cache/openssl/`, `vendir sync` through the committed
+filters, regeneration inside the cache checkout — with the sync-pattern
+changes the spike validated, plus the committed validation helper
+(`Development/Vendoring/Verifier`) carrying strict signature-transcript
+evaluation · **Generation model** for the defect correction: one small
+project-owned Configure target inheriting upstream's `linux-x86_64` and
+overriding nothing but the width selection, plus per-platform compile
+definitions and documented generation-time normalizations, the exact
+mechanism per macro decided with evidence ·
+**Platforms**: macOS 13+, iOS 16+, tvOS 16+, watchOS 9+ (including
+`arm64_32`), visionOS 1+, Linux · **Constraints**: no manual edits inside
+`Sources/libcrypto/**` or `Sources/libssl/**`; no new runtime dependencies;
+no new third-party GitHub Actions without approval; pre-existing
+maintainer-owned uncommitted files are never folded into migration work.
 
 ## Constitution Check
 
@@ -49,10 +50,27 @@ uncommitted files are never folded into migration work.
   constitution names OpenSSL 3.x as the sole backend while this feature's
   target is 4.1.1 — the amendment is an explicit migration deliverable, and
   the interim deviation is justified in Complexity Tracking. The amendment
-  also rewrites the vendoring-procedure requirements the runbook replaces.
+  is two acts, split where the vendored content forces the split. Part
+  two-A lands with the gate pull request — the act that cannot lag
+  behind it, because the pull request retires the drift check the
+  charter's transition notice relies on and the charter never describes
+  a process that does not exist: the dormant first three Update
+  Procedures — written for archive-only
+  provenance and production through the plain-command runbook — are
+  rewritten to the architecture [ADR
+  0005](../../ADRs/0005-vendoring-verification-architecture.md) records,
+  because the charter cannot keep describing an end-state the project no
+  longer intends; the transition notice is reworded — its
+  tool-retirement half no longer naming this migration as its vehicle,
+  and its procedure half's regeneration obligation resting on the
+  reproduction gate rather than the retired drift check — and Principle
+  VI's drift-verification mention corrected alike. Part two-B is the
+  backend-version wording alone moving to 4.x with the swap, the piece
+  that describes the vendored content and therefore cannot land before
+  the content does.
 - **Principle II** (cryptographic correctness): satisfied — the migration
-  adopts upstream's tested default feature surface, adds upstream's own test
-  suite and published-vector coverage where exercised surface changed, and
+  adopts upstream's tested default feature surface per the decision table in
+  [spec.md](./spec.md), runs upstream's own test suite at adoption, and
   changes no algorithm-selection policy beyond case-by-case documented
   exceptions.
 - **Principle III** (key and secret handling): satisfied — verification keys
@@ -61,21 +79,20 @@ uncommitted files are never folded into migration work.
   task.
 - **Principle IV** (API design and safety): satisfied — the three-product
   structure is unchanged and no raw C types are newly exposed through the
-  idiomatic product; compile-breakage repair keeps existing public Swift API
-  stable.
+  idiomatic product; the spike measured zero Swift-overlay changes required.
 - **Principle V** (spec-first, TDD): satisfied — this spec precedes
-  implementation; where the migration adds testable behavior (platform probes,
-  verification negative paths), tests are written red-first per the task
-  ordering.
+  implementation; where the migration adds testable behavior (platform
+  probes), tests are written red-first per the task ordering.
 - **Principle VI** (cross-platform CI and quality gates): satisfied — the
-  migration is gated on the full existing matrix plus two new layers (upstream
-  reference validation, downstream `swift-tor` validation), and watchOS device
-  correctness is covered by probe tests for the ABI split continuous
-  integration cannot execute.
-- **Principle VII** (open source excellence): satisfied — the vendoring
-  process becomes documentation anyone can audit, plain commands replace
-  bespoke orchestration tooling, and security-relevant decisions are
-  recorded in the feature matrix and the constitutional amendment.
+  migration is gated on the full existing matrix plus the vendoring gate
+  (reproduction, pin match, signature evaluation) and the downstream
+  `swift-tor` job, and watchOS device correctness is covered by probe tests
+  for the ABI split continuous integration cannot execute.
+- **Principle VII** (open source excellence): satisfied — security-relevant
+  decisions are recorded in the feature-surface decision table, the
+  constitutional amendment, and [ADR
+  0005](../../ADRs/0005-vendoring-verification-architecture.md); vendoring
+  operations remain documented in the repository's operational guidance.
 
 ## Design
 
@@ -86,172 +103,256 @@ deciding facts: the vendored 3.6 series is already out of support today, so
 waiting means shipping an unsupported cryptographic backend for months; and
 the expensive transition is the 3.x→4.x major jump itself, because within
 the 4.x line upstream's versioning policy keeps minor releases
-API/ABI-compatible — the move from 4.1 to 4.2 is exactly the kind of minor
-update the runbook (and any future automation) performs routinely. Routine
-never means unexamined: API/ABI compatibility says nothing about what a
-release adds, so every update's acceptance includes the divergence audits —
-the committed keyring compared against upstream's published key
-distribution, what upstream newly publishes classified against the
-committed selection, the configurable algorithm surface diffed between pin
-and candidate — and a compatible minor release cannot smuggle surface past
-review. Because update-time comparison alone would bound detection of
-signing-key compromise to the months between updates, the feature also
-ships a small read-only scheduled monitor that executes the key comparison
-daily and fails loudly on divergence — an alarm inside this feature,
-explicitly not the deferred update automation, which would act on what it
-detects. Evidence
-and lifecycle dates: [research.md](./research.md) §1. The package therefore
-arrives on the long-supported line by riding one cheap minor update when
-4.2 ships, instead of sitting on a dead series to avoid it.
+API/ABI-compatible — the move from 4.1 to 4.2 is the kind of minor update
+the vendoring procedure performs routinely. Evidence and lifecycle dates:
+[research.md](./research.md) §1.
 
-**Pipeline shape.** OpenSSL's generated files are produced *inside* the
-verified upstream checkout (`Configure` + `make build_all_generated`, the
-latter completing in seconds) so the copying layer absorbs them through the
-existing include/exclude filters, and vendir — used here in its
-`directory:` local-copy mode, which performs no verification at all, and
-whose copying step can never observe a pre-generation transformation no
-matter the source type — is reduced to a local-directory copy tool, its
-indifference to provenance now irrelevant rather than a gap. Verification
-happens before
-extraction: the pinned-hash release archive, OpenPGP-verified in an isolated
-keyring against the pinned primary-key fingerprint, with reproducibility
-inputs (`SOURCE_DATE_EPOCH`, ambient compiler variables) controlled.
-Machine-format verification — strict status-stream parsing, archive-entry
-inspection, pin-metadata validation, the key-distribution comparison, and
-the divergence audits — is carried by a small committed validation helper
-compiled from reviewed source rather than by shell string manipulation:
-the pipeline steps remain plain documented commands, the helper's
-invocations themselves documented commands in the same extractable blocks,
-and no project-specific executable orchestrates the pipeline.
-Provenance metadata is a small reviewed pin file plus a committed,
-fingerprint-checked public key — not an evidence bundle.
+**Sequencing: bump-first — no infrastructure queue ahead of the swap.** The migration travels in three pull
+requests — the vendoring gate, the atomic swap, and the platform-defect
+correction — rather than behind a verification-infrastructure queue. The
+evidence is direct: the spike executed the migration on the existing tool
+with zero Swift-overlay changes and byte-identical reproduction, so nothing
+in the original preparatory queue was a technical gate ([research.md](./research.md)
+§2, §9); and every month of sequencing was a month shipping a backend
+upstream stopped supporting on 2026-11-01. The verification architecture
+that does apply — signed-tag trust anchor with adoption-time cross-check,
+three machine checks, per-bump human keyring comparison — is recorded in
+[ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md) and not
+restated here.
 
-**Validation in three complementary layers.** Upstream's own test suite runs
-for migration-class updates — in a *separate, host-native, test-enabled*
-validation tree, because the production generation configuration builds no
-tests at all, and its deliberately non-native generation target is nobody's
-host — a test-enabled variant of it would certify the width-normalized
-generation rather than the host-native execution validation exists to
-measure. The
-isolation is asymmetric by design: production generation stays in-source in
-the extracted copy so generated files land inside the single tree the
-committed vendir mapping consumes, while the validation generation isolates
-in an out-of-tree build directory or a second copy — a second Configure in
-one location would overwrite the first's generated files — and the runbook
-requires evidence that tests actually ran. The package's own matrix
-validates the vendored build. The `swift-tor` downstream job validates the
-raw linkage surface in its consumer shape — the removed-API and
-integration-class breakage that in-repository coverage, which exercises
-only the thinnest slice of the raw surface, cannot catch. Platform facts
-that continuous integration cannot execute — the watchOS device/simulator
-ABI split — are covered by compile-time probe tests in a target mirroring
-the vendored targets' exact conditional defines, with the mirroring itself
-asserted so it cannot desync.
+**The vendoring gate.** Continuous integration on macOS and Linux first
+authenticates the pinned inputs — strict signature evaluation of the
+release tag through the committed helper, pin mode ordinarily and
+candidate mode when the diff moves what the pin authorizes or the key
+material — never on a pin-file edit that moves no authorization, or
+the gate would refuse its own first run — then the pin match:
+the fetched tag object and the commit it peels to equal the recorded SHAs,
+and the pipeline's operational inputs agree with the pin metadata — the
+legacy sidecar's ref names the pinned tag, its recorded commit SHA equals
+the pin's, and the tool's Configure flag
+set equals the pin's machine-readable flag set. Names do not bind objects,
+and neither do commit identities alone — the pipeline consumes the
+checkout's working tree, whose tracked edits change neither commit nor
+timestamp — so the pipeline's prefetch carries the closing assertion in
+three legs: it refuses to
+sync or generate unless the checkout it prepares resolves to the sidecar's
+recorded commit, unless that commit's own timestamp equals the sidecar's
+recorded epoch, and unless the working tree is clean at that commit —
+clean exactly, not approximately: no untracked and no ignored content,
+upstream's ignore rules covering the very generated paths the sync
+copies; no index flags hiding tracked edits from status; submodule
+state untouched; the check's flags spelled out because the cache's own
+configuration is part of the suspect state.
+Stale is not suspect: a cache at a different ref than the sidecar
+names is the routine adoption case and is replaced without refusing,
+while a cache already at the named ref failing any leg is suspect —
+never repaired, never trusted, the run refused and regeneration never
+invoked, the refusal naming its remedy — completing the chain from
+the evaluated signature to the
+object reproduction consumes. The sidecar is inputs, never outputs —
+written complete by hand at adoption, the pipeline's rewrite machinery
+removed, the wall-clock and bookkeeping fields it wrote abolished, and
+the local drift check they supported retired in favor of this gate, the
+strictly stronger control. Only then does the
+gate execute `swift run VendirSync --regenerate`, failing unless the
+working tree is clean
+afterward — the control a tamper experiment measured as the one that
+catches modified content. Generation's environment is scrubbed inside the
+tool itself — an explicit allowlist, one line printed per variable
+dropped — and the gate proves the scrub
+rather than duplicating it, executing the pipeline with a
+generation-affecting variable deliberately set and requiring the clean
+tree regardless. Authentication precedes regeneration because
+regeneration executes upstream's build machinery: unverified input never
+reaches it. vendir itself is installed in continuous
+integration pinned by the SHA-256 already
+recorded in the pin metadata. The gate is green from its first run against the
+3.6.2 pin — the expectation the measured components support, the gate
+itself never yet run: the reproduction, the helper's
+pin-mode acceptance of the real 3.6.2 signature, and its candidate-mode
+refusal of the same evidence all passed end-to-end against current `main`
+on 2026-12-20, with the measurement envelope — arm64 Docker rather than
+GitHub-hosted runners, the pin match not yet exercisable — recorded in
+[research.md](./research.md) §4–§5. The tag is signed by the now-expired
+predecessor primary, and pin-mode re-verification does not fail on signer
+expiry — the strict candidate semantics apply only to new authorizations.
 
-**Continuous-merge slicing.** Preparatory pull requests are small and
-independently reviewable: the pin metadata, the documented runbook, diff
-ergonomics, the constitutional amendment, the platform defines, the feature
-matrix, and the validation infrastructure all land on `main` proven against
-the known-good 3.6.2 backend. The pipeline first regenerates 3.6.2 — a small,
-inspectable vendored diff confined to generated configuration — proving the
-new machinery before it is trusted with a major version. Only then does the
-atomic 4.1.1 replacement arrive, structured as review-mapped commits:
-mechanical input-verifiable churn apart from handwritten repair, with
-`.gitattributes` collapsing vendored noise. The backend replacement is also
-subject to the constitution's security-review process — documented security
-implications, the review window, and the `security-reviewed` label.
+**The swap in three commits.** The atomic replacement is structured for
+review: one commit for the trust-anchor switch and pin bump (the committed
+key file moves to the current primary — authorized by the predecessor
+primary's certification of its successor plus the website-published
+fingerprint cross-check — and the pin metadata records the 4.1.1 tag object,
+commit, and archive anchor); one commit for the handwritten inputs —
+the `vendir.yml` sync-pattern changes, the regeneration-aware restore fix,
+the generated-file mapping additions, the derived preserve manifest, the
+search-path addition, test-expectation updates, documentation, and amendment
+part two-B; one commit for the mechanical regeneration output, reproducible
+from the inputs exactly as FR-006 requires. The spike's nine-file handwritten
+diff is the review map for the second commit — with two adjustments the
+commit slicing dictates: the sidecar bump inside it moves wholly into the
+first commit — handwritten inputs the pipeline never writes, so the
+mechanical commit shrinks to exactly the vendored trees — and the second
+commit adds the documentation,
+snippet, and amendment files the spike never touched — plus two additions
+outside the spike's shape entirely: T039's license file, project-owned
+content landing inside the vendored trees themselves, and T038's
+compile-and-link fixture ([research.md](./research.md)
+§3). The backend replacement is subject to the constitution's security-review
+process — documented security implications, the review window, and the
+`security-reviewed` label.
 
-**Feature governance.** One feature-matrix document decides each 4.x surface
-change once: adopted at upstream default, or disabled as a documented
-constitution-gated exception. Consumer-facing subtraction through Swift
-package traits was investigated and rejected — SwiftPM traits must be
-strictly additive and union graph-wide, while OpenSSL feature macros are
-negative, so no valid trait can subtract surface and none can enlarge the
-generation-time ceiling; the evidence and the deferred packaging question
-live in [research.md](./research.md) §6.
+**Feature governance.** New default-on 4.x surface ships at upstream
+defaults, decided item-by-item in the decision table inside
+[spec.md](./spec.md) — the surface is small, already enumerated by the spike,
+and almost entirely inert unless a consumer deliberately invokes it; the
+negotiation-behavior surface — DTLS 1.3 for every datagram consumer with a
+capable peer, finite-field key exchange for legacy TLS 1.2 connections by
+peer preference — is documented as exactly that. The
+constitution's algorithm-selection disabling is unaffected: the spike
+verified all required `OPENSSL_NO_*` macros present in the 4.1.1 generation.
+
+**Validation in complementary layers.** Upstream's own test suite runs at
+adoption in a host-native, test-enabled build — measured cheap (under two
+minutes for build and suite on the spike host) — with the test count
+recorded as evidence, because the production generation configuration builds
+no tests at all and certifies nothing by itself. The package's own matrix
+validates the vendored build, joined in the swap pull request by a
+loopback runtime fixture: handshakes completed against the vendored
+`libssl` on macOS and Linux asserting DTLS 1.3 negotiation and the
+TLS 1.2 finite-field key exchange — the negotiation behavior this
+migration makes consumer-visible exercised rather than assumed. The `swift-tor` downstream job validates the
+raw linkage surface in its consumer shape. Platform facts continuous
+integration cannot execute — the watchOS device/simulator ABI split — are
+covered by compile-time probe tests in a target mirroring the vendored
+targets' exact conditional defines, with the mirroring itself asserted so it
+cannot desync.
+
+**The platform-defect correction lands after the swap.** The wrong-OS-macro
+and bignum-width defects (FR-003, FR-004) are byte-identical in today's
+3.6.2 tree and in 4.1.1 — they are pre-existing, not migration-introduced,
+so they neither gate the swap nor are gated by it. Correcting them changes
+the generation configuration — an ask-first change under the repository's
+`AGENTS.md` boundaries — and carries
+consumer-visible type-identity consequences that deserve their own review,
+so the correction is the third pull request with its probes and its
+inventory, sequenced after the swap rather than entangled with it.
 
 ## Verification
 
-- [ ] Clean-slate runbook execution in a scratch directory reproduces the
-  committed vendored trees with zero content diff, on macOS and on Linux
-  (SC-001)
+- [ ] Pipeline execution in a clean checkout reproduces the committed
+  vendored trees with zero content diff, on macOS and on Linux (SC-001)
 - [ ] `swift test` passes on macOS and in the Linux Docker build, and the
   compile-and-link builds pass for the device-family Apple platforms, at the
   migration head (SC-002)
 - [ ] Upstream's test suite executes — with recorded evidence that tests
-  actually ran — and passes in the host-native validation tree for 4.1.1
+  actually ran — and passes in the host-native validation build for 4.1.1
   (SC-003)
 - [ ] `swift-tor` builds and passes its tests against the migration head
   commit (SC-004)
 - [ ] Preprocessor probe tests pass for every supported platform-plus-ABI
   combination, including the watchOS width split (SC-005)
-- [ ] The `VendirSync`/`VendirSyncLib` targets, `scripts/vendir-preserve.txt`,
-  `scripts/vendir-upstream.json`, and the regeneration-drift machinery are
-  gone from live targets, build configuration, and operational documentation
-  — verified by search and by the root package's target list (SC-006)
 
 ## Risks
 
-- OpenSSL 4.0 removals (engines, SSLv3, deprecated APIs) may break the Swift
-  overlay or `swift-tor` in ways requiring consumer coordination; the
-  downstream job exists precisely to surface this early.
+- OpenSSL 4.0 removals (engines, SSLv3, deprecated APIs) may break consumers
+  in ways the spike could not measure; the spike measured the Swift overlay
+  compiling untouched and `swift-tor` building green on macOS, but the
+  downstream job exists precisely because consumer shape has axes a single
+  host cannot see.
 - The `BN_ULONG` type-identity change and the corrected OS-identity macros
-  are consumer-visible breaks inside the "known-good" regeneration slice —
-  the sibling `RC4_KEY` struct-layout hazard is avoided by construction, the
-  project-owned generation target chosen exactly so `RC4_INT` keeps its
-  current type — and the inventory may surface usage requiring consumer
-  coordination before the migration proper.
-- Generated-file set differences between 3.6.2 and 4.1.1 may expose filtering
-  assumptions in `vendir.yml` that the 3.6.2 regeneration proof cannot
-  reveal — nor can the proof reveal 4.1.1-only generation behaviors, since
-  the measured configuration delta was taken on the target version.
-- Upstream's suite is slow; tiering decisions may need adjustment after the
-  first real timing measurements.
+  are consumer-visible corrections inside the post-swap defect-fix pull
+  request — the inventory may surface usage requiring consumer coordination.
+- The swap ships before the deeper vendoring tooling exists, so the vendored
+  pipeline still carries the preserve manifest's known fragility at bump
+  time; the spike-derived manifest is itself part of the migration inputs,
+  and the fragility is documented rather than eliminated.
+- The tag trust anchor rests on git's SHA-1 object chain between adoptions;
+  the adoption-time cross-check bounds the exposure to a window the review
+  of each adoption closes, and the residual is recorded in
+  [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md).
+- Scheduled continuous integration can silently disable; the vendoring gate
+  runs on pull requests rather than a schedule, so its silence is the
+  absence of merges, not false confidence.
 
 ## Deferred work
 
-- Update automation — Dependabot-like proposals of verified upstream
-  releases as reviewable pull requests. Investigated in depth and
-  deliberately cut to keep this feature a single migration: nothing in the
-  migration depends on it, and its core credential mechanism was never
-  validated. It is its own future feature with its own spec, designed there
-  with spike evidence in hand; the investigation and the GitHub constraint
-  analysis are preserved in [research.md](./research.md) §7–§8 because that
-  future spec will build on them, including the now-documented
-  approval-required behavior that promises a substantially simpler design
-  than the one first investigated. The documented runbook is the update
-  mechanism in the meantime — upstream's published patch cadence is one
-  scheduled release every two months, so manual updates are a tolerable
-  bridge rather than a hardship.
-- Consumer-facing feature subtraction: SwiftPM traits are architecturally
-  incapable of it ([research.md](./research.md) §6); a different packaging
-  mechanism would be its own feature with its own spec.
-- Binary-size optimization beyond what feature policy requires (roadmap
-  phase 5 owns it).
-- Published-vector coverage expansion beyond what the migration surface
-  exercises (the `Tests` backlog owns it).
-- Re-enabling post-quantum algorithms as standardization matures (a future
-  constitutional decision).
-- Treating GitHub release-attestation verification as anything beyond optional
-  defense in depth.
+- **Vendoring-tool retirement and the plain-command runbook** — the original
+  specification's second goal, decoupled because the migration measurably
+  does not need it. Trigger: when a bump needs more than trivial tool
+  changes, or a second maintainer must vendor without the Swift toolchain.
+  The design analysis is preserved in [research.md](./research.md) §9 for
+  the future specification that will own it.
+- **Archive-entry inspection** — deep machine inspection of hostile-shape
+  archive entries. The human-supervised adoption extraction already
+  performs the refusal the procedure can honestly express — absolute
+  paths, parent-directory components, non-regular entries, and
+  override-key manipulation each refuse the step before any write, the
+  inspection reading the extended-header records a plain `tar` listing
+  suppresses (FR-012; mechanism measured in
+  [research.md](./research.md) §4) — and both current tarballs were measured to
+  contain only regular files and directories under one root. Deeper
+  inspection machinery is deferred. Trigger: when tarball extraction
+  enters an unattended pipeline.
+- **Update automation** — Dependabot-like proposals of verified upstream
+  releases as reviewable pull requests. Its own future feature with its own
+  spec; the investigation is preserved in [research.md](./research.md) §10.
+  The documented update procedure is the update mechanism in the meantime —
+  upstream's published patch cadence is one scheduled release every two
+  months.
+- **A standalone feature-matrix document** — superseded in shape: the
+  decision table inside [spec.md](./spec.md) carries the decisions for the
+  migration surface. Trigger: when the first Swift API over new 4.x surface
+  is planned and the decisions outgrow a table.
+- **Consumer-facing feature subtraction** — architecturally impossible
+  through SwiftPM traits ([research.md](./research.md) §6); any alternative
+  packaging mechanism is its own future feature.
+- **Binary-size analysis** of the 4.x feature surface — roadmap phase 5 owns
+  it.
+- **Vector coverage** — whole, not partial: the constitution's Exception E3
+  already registers smoke-only vector coverage as a tolerated deviation
+  whose remediation anchors are roadmap phases 2 and 3, and the migration
+  neither worsens nor owns that obligation. The migration-scoped
+  prioritization question — which exercised primitives changed most under
+  the backend swap — rides with that backlog rather than a migration task;
+  the migration's own correctness evidence is upstream's test suite at
+  adoption and the downstream consumer validation.
+- **Post-quantum re-enablement** — a future constitutional decision.
+- **GitHub release-attestation verification** — optional defense in depth,
+  addable later without redesign.
 
 ## Division of labor
 
-The assistant authors the specification, runbook, matrix, and
-probe tests; executes pipeline runs; and prepares review-mapped commits. The
-maintainer reviews and merges each pull request, approves the constitutional
-amendment and feature-matrix decisions, controls the security-review process
-on the migration merge, and decides any unexpected consumer-coordination
-question. AI-jury review runs per the repository's process on each task.
+The assistant authors the specification, the vendoring gate, the migration
+pull requests, and probe tests; executes pipeline runs; and prepares
+review-mapped commits. The maintainer reviews and merges each pull request,
+approves the constitutional amendment, controls the
+security-review process on the migration merge, and decides any unexpected
+consumer-coordination question. The ask-first items divide by how decided
+each actually is. Two are pre-approved by the approval of this
+specification, each bound to the exact scope its task records: the
+`vendir.yml` sync-pattern changes — the eleven verbatim pattern lines
+written into T033, with any pattern beyond them a fresh ask — and vendir's
+installation in continuous integration, scoped to downloading the release
+binary and verifying it against the recorded hash, with any other
+mechanism (a third-party action, a package repository) a fresh ask. Two
+more are deliberately undecided: T030's reconciliation of the pin's
+machine-readable flag set with the tool's — dead entry dropped from the
+pin, or flag added to the tool — decided when the gate's pull request is
+in hand, and the Configure-target change, whose own shape
+is among the things T036's consumer-impact inventory decides with
+evidence, so it requires maintainer decision at the pull request, when
+that inventory is in hand. AI-jury review runs per the repository's
+process on each task.
 
 ## Complexity Tracking
 
 - **Principle I deviation (interim)**: the constitution names OpenSSL 3.x as
   the sole backend while this feature's approved target is 4.1.1. The
   deviation is warranted because 3.6 is out of upstream support and 4.1 is
-  the supported feature line; it is controlled by splitting the amendment:
-  the vendoring-procedure rewrite lands early with explicit transitional
-  language, and the backend-version wording changes only with the migration
-  itself, so `main` never carries a charter contradicting its own vendored
-  content. The amendment weakens no algorithm, secret-handling, review, or
+  the supported feature line; it is controlled by the amendment's
+  ordering: the backend-version wording — the half whose premature change
+  would contradict the vendored content — moves only with the migration
+  itself, while the vendoring-procedure half corrects course one pull
+  request earlier, with the gate whose enforcement it ratifies. The
+  amendment weakens no algorithm, secret-handling, review, or
   platform requirement.

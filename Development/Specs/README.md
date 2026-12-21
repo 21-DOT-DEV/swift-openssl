@@ -100,5 +100,5 @@ disagree. Do not hand-edit it.
 | # | Feature | Phase | Status | Plan |
 |---|---|---|---|---|
 | 001 | Planning artifacts consolidated under Development/ with a checked, self-contained workflow | — | Implemented | [plan.md](001-development-docs/plan.md) |
-| 002 | Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring | — | In Progress | [plan.md](002-openssl-4-migration/plan.md) |
+| 002 | Provenance-verified migration to OpenSSL 4.1.1 | — | In Progress | [plan.md](002-openssl-4-migration/plan.md) |
 <!-- END GENERATED INDEX -->
