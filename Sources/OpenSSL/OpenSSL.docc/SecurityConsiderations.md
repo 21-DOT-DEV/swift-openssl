@@ -54,17 +54,17 @@ Production users needing FIPS 140-3 validation should not treat this package as 
 
 ### Disabled Algorithms
 
-Multiple algorithms are intentionally disabled via both `vendir.yml` sync excludes and `OPENSSL_NO_*` defines in the generated `configuration.h`. Attempting to use them — even via the raw `libcrypto` C bindings — will fail to link:
+Multiple algorithms and platform-specific implementation paths are intentionally disabled through the interaction of `vendir.yml` copying filters, the vendoring tool's `Configure.flags`, and `OPENSSL_NO_*` defines in the generated `configuration.h`. Attempting to use them — even via the raw `libcrypto` C bindings — will fail to link:
 
-| Category | Algorithms | Rationale |
+| Category | Disabled entries | Rationale |
 | --- | --- | --- |
 | Legacy ciphers | RC5, RC2, IDEA, Blowfish, CAST, SEED, Camellia | Deprecated, rarely used |
 | Legacy hashes | MDC2, Whirlpool, MD2, MD4, Blake2 | Deprecated or specialized |
 | Regional standards | SM2, SM3, SM4, ARIA, GOST | Chinese/Korean/Russian national standards |
 | Post-quantum | LMS, ML-DSA, ML-KEM, SLH-DSA | Experimental; increases binary size significantly |
-| Platform-specific | `ec-nistp-64-gcc-128`, `padlockeng` | Require specific compiler or hardware |
+| Platform-specific | `ec-nistp-64-gcc-128`, `padlockeng`, `afalgeng` | Require specific compiler, processor, or kernel support |
 
-Re-enabling an algorithm requires updating all three places (`vendir.yml` excludes, the `Configure.flags` list in `Sources/VendirSyncLib/Configure.swift`, and the generated defines) and running `swift run VendirSync --regenerate` (see [`Development/Guides/algorithm-selection.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Development/Guides/algorithm-selection.md)).
+Re-enabling a disabled algorithm or implementation path requires updating all three places (`vendir.yml` copying filters, the `Configure.flags` list in `Sources/VendirSyncLib/Configure.swift`, and the generated defines) and running `swift run VendirSync --regenerate` (see [`Development/Guides/algorithm-selection.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Development/Guides/algorithm-selection.md)).
 
 ### Constant-Time Comparison
 

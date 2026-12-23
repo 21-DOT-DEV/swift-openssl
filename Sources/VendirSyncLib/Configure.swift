@@ -51,6 +51,7 @@ public enum Configure {
         "no-slh-dsa",
         "no-ec_nistp_64_gcc_128",
         "no-padlockeng",
+        "no-afalgeng",
     ]
 
     /// Map a preserve-manifest entry (Sources-relative) → upstream-relative

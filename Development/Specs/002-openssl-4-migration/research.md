@@ -109,28 +109,41 @@ the same tree — recorded here as an option for the future vendoring-tooling
 specification rather than scope for this one.
 
 One further input beyond the spike's reach — the spike surfaces only
-what breaks, and this broke nothing: the pin metadata's machine-readable flag set carries `no-afalgeng`,
-which the tool's `Configure.flags` has never used — 29 entries against 28,
+what breaks, and this broke nothing: the pin metadata's machine-readable
+flag set carried `no-afalgeng`, which the tool's `Configure.flags` had
+never used — 29 entries against 28,
 the pin authored aspirationally in T003, the tool operational reality.
-The reconciliation lands with the pin-metadata evolution in T030 — not
+The reconciliation landed with the pin-metadata evolution in T030 — not
 with the migration — because the gate's pin match asserts exact equality
 and ships in the gate's own pull request: unreconciled, the green first
-checkpoint could never happen. Its direction is the maintainer's
-ask-first decision under the repository's `AGENTS.md` boundaries. The
-inertness evidence is narrower than it first looks: `OPENSSL_NO_AFALGENG`
-sits in the 3.6.2 generated configuration without the flag ever being
-passed, and the byte-identical two-host reproduction carries it alike —
-but that observation belongs to the generation target in use, the
-opposite holding for a Linux-native target, the direction the defect
-correction moves generation toward; it is no safe basis for the
-decision. The durable fact is upstream's rather than the target's:
-engines are removed in 4.0 entirely — §3's forced-removal inventory —
-so the flag names nothing in the migration's target world whichever way
-the reconciliation lands; dropping the pin entry records that upstream
-fact, while adding it to the tool buys a flag whose object ceases to
-exist with the swap. The same
-review confirmed the pipeline never reads the pin
-directly — the pin is provenance of record while the sidecar and the
+checkpoint could never happen. Its direction was the maintainer's
+ask-first decision under the repository's `AGENTS.md` boundaries, and
+the decision was to add the flag to the tool. The decisive reading is
+version scoping: the pin being reconciled describes 3.6.2, where
+`no-afalgeng` is a real switch. The reconnaissance measured the negative
+case on a Linux target: without it, generation enables `afalgeng`, drops
+`OPENSSL_NO_AFALGENG`, and leaves `crypto/init.c` referencing
+`engine_load_afalg_int`; the implementation (`engines/e_afalg.c`) is
+outside the vendored selection, so the link fails. The inertness
+evidence is narrower than it first looks: `OPENSSL_NO_AFALGENG`
+sits in the 3.6.2 generated configuration without the flag ever having
+been passed because the `darwin64-arm64-cc` generation target is not
+Linux. The opposite holds for a Linux-native target — the direction the
+defect correction moves generation toward — so the accidental result is
+no safe basis for dropping the entry.
+Measured directly for the decision, a 3.6.2 generation under
+`darwin64-arm64-cc` with and without `no-afalgeng` changed only
+uncopied build-system outputs; every copied generated file,
+including `include/openssl/configuration.h`, was byte-identical.
+Upstream's removal of engines in 4.0 means the migration's target world
+has no AF_ALG engine left to disable. Whether 4.1.1's Configure accepts
+the now-pointless switch as a deprecated no-op is an expectation grounded
+in the measured `no-padlockeng` precedent, not a measurement of
+`no-afalgeng`: the spike exercised only the 28 pre-reconciliation flags.
+T033's regeneration evidence is the proof, and that target-world question
+belongs to the 4.1.1 adoption audit rather than backward onto the 3.6.2
+pin. The same reconciliation review confirmed the pipeline never reads the
+pin directly — the pin is provenance of record while the sidecar and the
 tool's source are operational inputs — which is exactly why the pin match
 extends to them rather than trusting them to agree.
 

@@ -1,8 +1,12 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "openssl": {
     "version": "3.6.2",
-    "informationalTag": "openssl-3.6.2",
+    "tag": {
+      "name": "openssl-3.6.2",
+      "objectSha1": "f800a53185a76d633d469607937c3c55383f0fff",
+      "commitSha1": "fe686e15d84334b284f883118ed92f64b409b3aa"
+    },
     "archive": {
       "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz",
       "signatureUrl": "https://github.com/openssl/openssl/releases/download/openssl-3.6.2/openssl-3.6.2.tar.gz.asc",

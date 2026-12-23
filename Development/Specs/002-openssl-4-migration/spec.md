@@ -209,8 +209,9 @@ the head commit.
   Configure flag set equals the machine-readable flag set — and because
   reproduction reads the same copying filters on both sides and cannot
   detect their desynchronization, the flag set's correspondence to the
-  copying filters' exclusion patterns is asserted mechanically on every
-  run: a pull request that loosens an exclusion and commits the
+  copying filters, whether through explicit exclusions or omission from the
+  include selection, is asserted mechanically on every run: a pull request
+  that loosens an exclusion and commits the
   regenerated trees reproduces green, and only this assertion fails it.
   Names do not
   bind objects, and neither do commit identities alone, because the

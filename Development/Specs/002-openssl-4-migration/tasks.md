@@ -72,7 +72,7 @@ and every merged artifact it builds on is already on `main`.
 
 ## Phase 1 — The vendoring gate
 
-- [ ] T030 Pin metadata evolution for the tag route: the pin file gains the
+- [x] T030 Pin metadata evolution for the tag route: the pin file gains the
       tag-object SHA and commit SHA fields — for the current 3.6.2 pin,
       tag object `f800a53185a76d633d469607937c3c55383f0fff` peeling to
       commit `fe686e15d84334b284f883118ed92f64b409b3aa`, both measured
@@ -91,17 +91,27 @@ and every merged artifact it builds on is already on `main`.
       existing tool; the pin file remains the reviewable provenance of
       record. The same task reconciles the pin's machine-readable
       Configure flag set with the tool's operational one — the pin
-      carries `no-afalgeng` the tool has never used — because the gate's
+      carried `no-afalgeng` the tool had never used — because the gate's
       pin match asserts exact equality and lands in this same pull
       request: unreconciled, the phase-1 checkpoint's green gate could
-      never happen. The reconciliation's direction — dead entry dropped
-      from the pin, or flag added to the tool — is recorded in the
-      commit message as the ask-first Configure-flag decision it is
-      under the repository's `AGENTS.md` boundaries; if the tool gains
-      the flag, generation output is expected unchanged — the engine is
-      measurably inert on every generation host ([research.md](./research.md)
-      §3) — and the gate's own first run is the proof.
+      never happen. The reconciliation's direction — dropping the pin
+      entry or adding the flag to the tool — was the maintainer's
+      ask-first Configure-flag decision under the repository's
+      `AGENTS.md` boundaries, recorded in the commit message; generation
+      output under the current `darwin64-arm64-cc` target was measured
+      unchanged with the flag ([research.md](./research.md) §3), while
+      the gate's first run remains the end-to-end reproduction proof.
       `Development/Vendoring/openssl-upstream.json` (FR-008)
+      Result: schema version 2 records the signed tag object and the
+      commit it points to as explicit SHA-1 identifiers; `no-afalgeng`
+      joined the tool's operational Configure flag set as the
+      maintainer-approved reconciliation. The live object identifiers
+      matched the bootstrap witness, the fresh archive hash matched the
+      pinned anchor, the archive and tag signatures evaluated accepting
+      in pin mode, and the 5,844-file archive/export equality corroborated
+      the independent adoption records. The full object identifiers,
+      archive digest, and verifier outcomes are recorded in the commit
+      message as required above.
 - [ ] T005 [P] `.gitattributes` diff ergonomics: `linguist-generated` for
       the vendored trees and generated content so the migration pull
       request's mechanical churn collapses in review, leaving the
@@ -155,8 +165,8 @@ and every merged artifact it builds on is already on `main`.
       equals the pin's, and the tool's Configure
       flag set equals the pin's machine-readable flag set — and the
       third leg of the algorithm-selection encoding asserted on every
-      run: the flag set's correspondence to `vendir.yml`'s exclusion
-      patterns checked mechanically per the mapping the
+      run: the flag set's correspondence to `vendir.yml`'s copying
+      filters is checked mechanically per the mapping the
       algorithm-selection guide records, because reproduction cannot
       detect this desync, both sides of it reading the same
       `vendir.yml` — a pull request loosening an exclusion and
