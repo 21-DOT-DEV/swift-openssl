@@ -8,20 +8,22 @@
 *.c text diff=c
 *.h text diff=c
 
-# Upstream C library in Sources should be marked as vendored
-Sources/libcrypto/**    linguist-vendored
-Sources/libssl/**       linguist-vendored
+# Upstream C library in Sources is vendored third-party content and reproducible
+# vendoring-pipeline output. Mark both facts: linguist-vendored records provenance;
+# linguist-generated collapses reproducible output in GitHub review without
+# suppressing local diffs.
+Sources/libcrypto/**    linguist-vendored linguist-generated
+Sources/libssl/**       linguist-vendored linguist-generated
 
-# Custom placeholder files (not vendored)
-Sources/libcrypto/src/Placeholder.c         linguist-vendored=false
-Sources/libcrypto/include/Placeholder.h     linguist-vendored=false
-Sources/libssl/src/Placeholder.c            linguist-vendored=false
-Sources/libssl/include/Placeholder.h        linguist-vendored=false
-
-# Configure-generated headers (not in upstream; produced by ./Configure + make build_all_generated)
-Sources/libcrypto/include/openssl/configuration.h               linguist-generated
-Sources/libcrypto/src/crypto/buildinf.h                        linguist-generated
-Sources/libcrypto/providers/providers/fips/include/fips/fipsindicator.h linguist-generated
+# Custom placeholder files are handwritten project content: keep them visible
+# in review even though they live inside the pipeline-owned trees. Any future
+# project-owned file inside these trees needs the same pair of false overrides;
+# without one, the rules above classify it as vendored pipeline output and
+# collapse its diff.
+Sources/libcrypto/src/Placeholder.c         linguist-vendored=false linguist-generated=false
+Sources/libcrypto/include/Placeholder.h     linguist-vendored=false linguist-generated=false
+Sources/libssl/src/Placeholder.c            linguist-vendored=false linguist-generated=false
+Sources/libssl/include/Placeholder.h        linguist-vendored=false linguist-generated=false
 
 # Vendor/development directories
 .build/**                   export-ignore linguist-vendored

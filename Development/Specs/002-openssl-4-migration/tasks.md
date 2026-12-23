@@ -112,10 +112,27 @@ and every merged artifact it builds on is already on `main`.
       the independent adoption records. The full object identifiers,
       archive digest, and verifier outcomes are recorded in the commit
       message as required above.
-- [ ] T005 [P] `.gitattributes` diff ergonomics: `linguist-generated` for
+- [x] T005 [P] `.gitattributes` diff ergonomics: `linguist-generated` for
       the vendored trees and generated content so the migration pull
       request's mechanical churn collapses in review, leaving the
       handwritten diff visible. `.gitattributes` (FR-006)
+      Result: both vendored trees carry `linguist-vendored` and
+      `linguist-generated`: the first records upstream provenance, and
+      the second collapses output the vendoring pipeline can reproduce
+      byte-for-byte. The four handwritten `Placeholder` files are
+      explicitly marked neither vendored nor generated, so any edit
+      remains visible; no generated output, `configuration.h` included,
+      is carved out. The attribute comments record the continuing
+      discipline: any future project-owned file inside the trees needs
+      the same false overrides; otherwise it inherits the
+      pipeline-output classification. The prior three-entry
+      generated-header list is removed as redundant. Validation:
+      `git check-attr` classifies 1,506 of 1,510 tracked vendored-tree
+      files generated, exactly the four placeholders excepted; in the
+      spike it classifies all 1,209 changed vendored-tree paths
+      generated and none of the nine handwritten paths, all of which
+      live outside the vendored trees. Ordinary text diffs remain
+      enabled (`diff=c` on representative C inputs; no `-diff`).
 - [ ] T031 The vendoring-gate continuous-integration workflow, on macOS and
       Linux, running on pull requests whose diff touches the vendored
       trees, the build manifest, `vendir.yml`, the pin or sidecar
