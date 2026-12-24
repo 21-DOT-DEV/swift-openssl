@@ -193,3 +193,47 @@ depth cannot justify extending that exposure.
 - The pin metadata carries both the tag-object and commit SHAs (what the
   gate matches) and the release-archive SHA-256 (what the cross-check
   verifies), so each artifact's role is visible in one reviewed file.
+
+## Correction — 2026-12-23
+
+Measurement while authoring the update-procedure guide corrected three
+premises of this record without displacing its architecture. First, the
+scope freeze on the committed verifier helper was too broad as written. A
+narrow first-party tar inspector is required before the human-supervised
+extraction because stock `tar` suppresses the extended-header evidence and
+because exposing that evidence — as Python's `tarfile` can — is not the
+same as enforcing one strict interpretation of framing, override
+precedence, entry types, collisions, and end markers. The helper also
+produces canonical key-material evidence so clock-dependent gpg output is
+not diffed raw. The inspector is a refusal gate on one supervised
+extraction, not a continuous check, and the canonicalizer only prints
+evidence; neither is a fourth continuous machine verdict. The three machine
+checks remain the continuous gate's signature evaluation,
+pin match, and reproduction comparison.
+
+Second, the record inherited a false premise about the tag-only tier of the
+archive cross-check: an exact generation-input closure cannot be derived
+from upstream's evaluated build data, because `configdata.pm` measurably
+omits the Perl modules and entry-point files whose inclusion would matter
+most. The replacement control is the deletion differential now recorded in
+FR-012 — regeneration in a disposable copy with every tag-only file
+removed, byte-identical output required, non-regular non-gitlink tag-only
+entries refused outright, and the static refusal for the vendored roots and
+the three support directories applied before any regeneration executes
+upstream code. A Configure or make failure is read as consumption rather
+than tool breakage. The two direct-signed
+artifacts' overlap comparison and the publication-machinery reference-set
+discipline still stand.
+
+Third, the statement that everything beyond the gate is reviewer-read shell
+output was too categorical. Human judgment still owns every verdict, but
+two evidence surfaces are normalized by first-party tooling because shell
+transcription measurably fails at migration scale: the Configure extractor
+prints upstream's evaluated compiled-source-not-vendored list and its
+disabled-feature set with reasons, and the key-distribution comparison
+prints clock-stable canonical key records. These outputs exit zero and
+never decide acceptance; diffing and verdict remain reviewer work. The
+rejected general-purpose strict-parser program, the rejection of a
+scheduled monitor, the bump-time compromise-detection model, and the rule
+that additional verification infrastructure never gates a version bump all
+remain unchanged.

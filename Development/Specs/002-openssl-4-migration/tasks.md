@@ -315,13 +315,64 @@ and every merged artifact it builds on is already on `main`.
       vendir binary plus upstream's Configure, Perl, and make, strictly
       more third-party code than the downstream job that already pins
       exactly these permissions (verifies FR-006, FR-007, FR-008)
+- [ ] T041 [P] The strict archive inspector in the committed validation
+      helper: a zero-dependency Swift tar reader for exactly the measured
+      OpenSSL release shape, exposed as `verifier inspect-archive --tar-file`
+      and emitting the complete payload-member allow-list NUL-separated on
+      acceptance — regular files and directories only, effective per-file
+      pax `path` overrides modeled, global and per-file override-key
+      refusal, strict numeric/checksum/pax/end-marker framing, path and
+      collision safety, tree structural safety, and reviewed count, depth,
+      and size ceilings. Its fixture corpus is induced in-memory in the
+      helper's tests — each refusal shape T037 names plus the positive
+      global-`comment` control — and the real 3.6.2 and 4.1.1 archives are
+      measured through it, with constrained extraction shown byte-identical
+      to unconstrained extraction. `Development/Vendoring/Verifier/**`
+      (verifies FR-012)
+- [ ] T042 [P] Canonical key-distribution evidence in the committed
+      validation helper: `verifier canonicalize-key-material --listing-file`
+      consuming a captured
+      `gpg --show-keys --with-colons` listing and emitting stable canonical
+      primary and subkey records — record type, algorithm, key length,
+      creation time, expiry time, full fingerprint, lowercase capabilities,
+      and the revoked flag — with computed validity, uppercase usability
+      letters, and owner-trust deliberately absent so the artifact does not
+      move with the clock. The command prints evidence and exits zero; it
+      never compares or decides. Tests use the committed predecessor key,
+      the published distribution, and clock-shifted captured shapes to pin
+      the normalization. `Development/Vendoring/Verifier/**` (verifies
+      FR-007)
+- [ ] T043 The vendoring tool's adoption-test mode and Configure-evidence
+      extractor, sequenced after T031 because both touch
+      `Sources/VendirSync{,Lib}`: the regeneration implementation gains an
+      output-destination parameter; the adoption-test mode statically refuses
+      deletion-list overlap with the vendored upstream roots or
+      `Configurations/`, `util/perl/`, and `external/perl/` — and refuses any
+      tag-only entry that is neither a regular file nor a submodule gitlink —
+      before any regeneration executes upstream code, then runs normal
+      verified prefetch and baseline regeneration unchanged, validates every
+      listed path as a tracked regular file in the verified checkout, copies
+      that checkout to a disposable directory, deletes the paths there,
+      reuses the same generation path into a second disposable destination,
+      and compares the generated outputs byte-for-byte with the baseline —
+      reporting Configure or make failure as a consumed tag-only path with
+      the failing step named. The verified cache is never mutated or
+      restored. The Configure extractor walks upstream's evaluated
+      `configdata.pm` and emits exactly the two audit evidence lists FR-011
+      names — compiled-source inventory paths not vendored, and the disabled
+      feature set with option/default/cascade reasons — printing lists and
+      exiting zero, never a machine verdict; the reviewed
+      intentional-omissions reference for the production configuration is
+      committed with it. `Sources/VendirSync/**`, `Sources/VendirSyncLib/**`,
+      `Tests/VendirSyncLibTests/**`, `Development/Vendoring/**` (verifies
+      FR-011, FR-012)
 - [ ] T037 [P] The update-procedure operational guide,
       `Development/Guides/vendoring-update.md`: the adoption procedure
       documented end to end with the exact commands each step runs — the
       one-time prerequisites (`gpg` through the platform's verified package
-      channel, Python 3 for the extended-header inspection no stock
-      `tar` expresses, vendir pinned by the recorded hashes, the validation helper
-      compiled from its committed source); the candidate tag's signature
+      channel, vendir pinned by the recorded hashes, the validation helper
+      compiled from its committed source with its archive-inspection and
+      canonical key-evidence subcommands); the candidate tag's signature
       evaluation with `gpg` invoked directly in an isolated keyring holding
       only the committed key, its exit status and transcript the helper's
       inputs, the exact split of the tag object's payload from its embedded
@@ -331,61 +382,75 @@ and every merged artifact it builds on is already on `main`.
       adoption cross-check — the release archive and its signature fetched
       and verified, the archive's SHA-256 computed — recorded as the
       adoption's anchor for a new candidate, compared against the pinned
-      anchor when re-verifying an adopted version — the archive's entries
-      inspected before extraction — the exact
-      listing command whose output the inspection reads named in the guide,
-      required to surface the extended-header record contents a plain
-      `tar` listing suppresses, since effective paths are computed from
-      those overrides; any payload entry whose
-      effective path is absolute or carries a parent-directory component,
-      or whose type is other than a regular file or directory,
-      refusing the step — the inspection procedure proven against induced
-      fixtures when the guide lands: a crafted archive per refusal
-      shape (absolute path, parent-directory component, link entry, a
-      `path` override to an absolute or parent-directory effective
-      path — benign overrides FR-012 permits being validated as entry
-      names, not refused — a `path` or `linkpath` key in a global
-      header, a per-file `linkpath` override, a non-link special entry
-      type, an unrecognized override key), each
-      documented command shown to refuse before any byte is extracted,
-      plus the positive control: a well-formed release-shaped archive
-      carrying a pax global header passing, because upstream's real
-      tarballs carry one and a procedure that refuses the real archive
-      is a broken control rather than a strict one — the guide
-      recording the real archive's measured global-header shape
-      alongside, because an undemonstrated refusal is a hope rather
-      than a control —
+      anchor when re-verifying an adopted version — the verified compressed
+      archive decompressed once through a byte-counting cap into a fresh
+      private temporary file, overflow past the reviewed uncompressed-size
+      ceiling refusing before that file is complete, the
+      helper's exact `inspect-archive` command run against that uncompressed
+      byte stream before extraction, and extraction then constrained to its
+      NUL-separated allow-list with the exact system `tar --null
+      --no-recursion -T` command in a fresh empty private directory — the
+      inspection procedure proven against induced fixtures when the guide
+      lands: a crafted archive per refusal shape (absolute path,
+      parent-directory component, dot or empty path component, link entry,
+      a `path` override to an absolute or parent-directory effective path —
+      benign overrides FR-012 permits being validated as entry names, not
+      refused — a `path` or `linkpath` key in a global header, a per-file
+      `linkpath` override, a non-link special entry type, an unrecognized
+      override key, malformed or consecutive extended headers, duplicate or
+      case-colliding paths, a member beneath a regular file, and trailing
+      data), each documented command shown to refuse before any byte is
+      extracted, plus the positive control: a well-formed release-shaped
+      archive carrying a pax global header passing, because upstream's real
+      tarballs carry one and a procedure that refuses the real archive is a
+      broken control rather than a strict one — the guide recording the
+      real archives' measured shapes alongside: 3.6.2 has 5,844 regular
+      files and 306 directories in 139,601,920 uncompressed bytes; 4.1.1
+      has 6,063 regular files and 324 directories in 143,493,120 bytes,
+      maximum depth eight, no links, and one global `comment` header naming
+      the release commit — because an undemonstrated refusal is a hope
+      rather than a control —
       and the extracted tree diffed against the tag
       commit's full tree as `git ls-tree` enumerates it — never the
-      attribute-controlled `git archive` export — the diff read in
-      FR-012's two tiers, the guide recording the measured reference sets
-      for both verified versions, the hard-refusal invariant for any
-      entry at a path the pipeline consumes, and the classification step
-      for novel entries inside the benign categories with the deliberate
-      reference-set update it produces; the comparison of the
-      committed key material against upstream's published key distribution,
-      and the remedies FR-007 divides by what upstream published — the
-      human-reviewed refresh for rotation: the exact
-      commands for the read-only inspection of the candidate key material,
-      the verification that refreshed material chains to the pinned
-      primary before any import (subkey certifications checked against
-      the pinned primary fingerprint, validity windows read), the
-      reviewed replacement of the committed key file, and the candidate's
-      re-verification afterward, plus the primary-rotation evidence
-      procedure T032 executes — the chain-of-trust certification and the
-      website cross-check — written as reusable commands rather than
-      migration one-offs; and the pin's known-primaries list update for
-      primary-set divergence — a new or dropped published primary — its
-      commands written with the same exactness, a deliberate pin change
-      recorded with its evidence rather than a refresh;
+      attribute-controlled `git archive` export — the diff read in FR-012's
+      tiers, the guide recording the measured reference sets for both
+      verified versions, the hard content-overlap refusal, the static
+      vendored-root and support-directory refusal, the exact adoption-test
+      invocation whose disposable-copy deletion differential must reproduce
+      the baseline generated files byte-for-byte, and the classification
+      step for novel entries inside the benign categories with the
+      deliberate reference-set update it produces; the comparison of the
+      committed key material against upstream's published key distribution
+      as exact canonical artifacts — every read in a disposable `GNUPGHOME`
+      created for that invocation and deleted afterward, the helper's
+      canonical key-evidence command removing the clock-dependent fields,
+      and plain diffing left to the reviewer — with FR-007's three readings
+      written as distinct procedures: identical evidence proceeds; a
+      same-primary refresh (an added subkey or extended expiry) requires the
+      disposable-keyring check that the pinned primary's own signatures bind
+      the change before the reviewed replacement of the committed key file
+      and candidate re-verification; a primary rotation requires the full
+      chain validation T032 executes — including the certification date
+      recorded against the predecessor's expiry and revocation state — plus
+      one independent channel named for the new fingerprint, written as
+      reusable commands rather than migration one-offs; and the pin's
+      known-primaries list update for primary-set divergence — a new,
+      dropped, or revoked published primary — its commands written with the
+      same exactness, a deliberate pin change recorded with its evidence
+      rather than a routine refresh;
       the upstream validation build — the host-native, test-enabled
       throwaway build of upstream's own test suite, the exact configure
       and test commands recorded, the test count captured as the evidence
       that tests actually ran, and a failure stopping the adoption;
-      the divergence audits as the handful of shell commands whose output
-      the reviewer reads — every new in-scope file classified, the
-      algorithm surface diffed at every layer FR-011 names, the local
-      triple encoding compared as one surface; the preserve manifest's
+      the divergence audits as exact commands whose output the reviewer
+      reads — the regular-file inventory unit defined precisely, every new
+      in-scope file classified, the Configure extractor's compiled-source
+      and disabled-feature evidence diffed with plain commands against the
+      committed references, sorted-list comparisons covering the headers
+      and `.inc` files outside that inventory, the algorithm surface diffed
+      at every layer FR-011 names, the local triple encoding compared as one
+      surface, and every evidence tool printing lists without a machine
+      verdict; the preserve manifest's
       mechanical derivation recorded as the exact commands that produce
       it, so no future bump rediscovers the procedure; the version binding —
       the signed tag object's internal tag name and the version metadata
@@ -474,8 +539,9 @@ which is what the phase name means.
       file moves to the current primary
       (`B146647E45A7B33947AB226B2A2C87D161692D40`) — the change's evidence
       recorded in its commit message: the certification the predecessor
-      primary made of its successor (measured `sig!` inside the
-      predecessor's validity window) as the chain-of-trust authorization,
+      primary made of its successor (certification dated 2026-06-01, before
+      the predecessor's expiry on 2026-09-08 and with no revocation then in
+      evidence) as the chain-of-trust authorization,
       plus the canonical website-published fingerprint as the independent
       cross-check. The pin file records the 4.1.1 version, tag object
       `084cfcafe95b030d95397788996ddcd5a2130e80`, commit
@@ -554,14 +620,20 @@ which is what the phase name means.
       regeneration consumes what they authenticate. This task assembles
       what executing the guide's procedure produced: upstream's own
       test suite executed in a host-native, test-enabled build with the
-      test count recorded (FR-009); the adoption cross-check — the tag
-      commit's full tree diffed against the signature-verified release
-      archive — classified per FR-012, any novel publication-machinery
-      entries examined individually in the pull request, the archive's
-      computed SHA-256 recorded as the new pin's adoption anchor (FR-012); the per-bump keyring comparison performed
-      with its output in the pull request (FR-007); and the divergence
-      audits' shell output attached for review — every new in-scope file
-      classified, the algorithm-surface diff empty or decided (FR-011).
+      test count recorded (FR-009); the adoption cross-check — the strict
+      archive inspection acceptance, the constrained-extraction control, and
+      the tag commit's full tree diffed against the signature-verified
+      release archive — classified per FR-012, including the deletion
+      differential's byte-identical output or refusal and any novel
+      publication-machinery entries examined individually in the pull
+      request, the archive's computed SHA-256 recorded as the new pin's
+      adoption anchor (FR-012); the per-bump canonical key-distribution
+      comparison performed with its output and any refresh or rotation
+      evidence in the pull request (FR-007); and the divergence audits'
+      evidence attached for review — every new in-scope file classified,
+      the compiled-source omissions and disabled-feature surface diffed
+      against their committed references, and the header and `.inc`
+      inventories compared as sorted lists (FR-011).
 - [ ] T038 [P] The new-surface compile-and-link fixture, landing in the
       swap pull request's handwritten commit: test code
       referencing the raw Encrypted ClientHello and DTLS 1.3 entry points
@@ -671,7 +743,7 @@ table is ordering and sizing only.
 | # | Pull request | Tasks | Depends on |
 |---|---|---|---|
 | A | The specification corrected in place, with ADR 0005 | T029 | — |
-| 1 | The vendoring gate, the downstream job, the update-procedure guide, and the procedure-half constitutional amendment | T030, T031, T005, T012, T037, T040 | A |
+| 1 | The vendoring gate, the downstream job, the adoption-evidence machinery, the update-procedure guide, and the procedure-half constitutional amendment | T030, T031, T005, T012, T041, T042, T043, T037, T040 | A |
 | 2 | The atomic OpenSSL 4.1.1 replacement in three commits | T032, T033, T034, T035, T038, T039 | 1 |
 | 3 | The generation correction with probes | T006, T036 | 2 |
 
@@ -694,12 +766,15 @@ the third pull request.
 ## Deferred and dropped
 
 - **Vendoring-tool retirement and the plain-command runbook** — deferred
-  with triggers per the plan; the staged archive-inspection implementation
-  (~3,000 lines against a 750-line estimate, never merged) is abandoned with
-  it, since no step on the current path performs unattended extraction.
-- **Strict machine parsers beyond signature evaluation** — dropped per
-  [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md): pin
-  values and audit results rely on reviewer-read shell output.
+  with triggers per the plan; the abandoned deep archive-inspection
+  implementation (~3,000 lines against a 750-line estimate, never merged)
+  remains abandoned with it, its cost analysis now input to the narrow
+  inspector rather than evidence against all archive parsing.
+- **General-purpose strict machine parsers** — dropped per
+  [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md) and its
+  2026-12-23 correction: narrow evidence parsers are adopted where shell
+  cannot preserve exact semantics, while general archive parsing and any
+  machine acceptance verdict beyond the three gate checks remain rejected.
 - **The scheduled keyring-freshness monitor** — dropped; the accepted risk
   and its reasoning are recorded in the decision record. The per-bump
   comparison inside the update procedure survives as a documented human
@@ -708,8 +783,10 @@ the third pull request.
   absorbed: the helper's own test suite already covers the negative paths
   its evaluation can take, and the candidate flow's remaining strictness is
   human review.
-- **Machine archive-entry parser** — deferred with its trigger per the
-  plan; the human shell inspection stays in FR-012's adoption cross-check.
+- **General-purpose archive machinery beyond the narrow inspector** —
+  deferred with its trigger per the plan; the human-supervised extraction in
+  FR-012 is constrained by the inspector's exact allow-list, while support
+  for arbitrary tar shapes and unattended extraction remains future work.
 - **Validation-tiering calibration** — absorbed: the adoption validation is
   two documented commands whose measured cost is minutes, so no tiering
   decision needs making.

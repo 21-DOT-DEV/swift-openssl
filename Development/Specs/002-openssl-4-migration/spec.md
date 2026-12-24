@@ -86,9 +86,10 @@ the head commit.
     **then** upstream's own test suite has executed in a host-native build —
     with a recorded test count proving tests actually ran — and the diff
     between the signed tag commit's full tree and the signature-verified
-    release tarball's extracted tree classified per FR-012 — every
-    tag-only entry publication machinery, none at a path the pipeline
-    consumes — covers FR-009 and FR-012.
+    release tarball's extracted tree classified per FR-012 — no overlapping
+    content divergence, no tag-only path shown to shape generation, and every
+    remaining tag-only entry publication machinery — covers FR-009 and
+    FR-012.
 11. **Given** a consumer calling the library's runtime version information,
     **when** they read it, **then** it reports the vendored 4.1.x version —
     covers FR-002.
@@ -96,17 +97,19 @@ the head commit.
     committed selection does not copy, **when** the update procedure's audits
     run, **then** acceptance stops until each new file is classified as
     copied or intentionally excluded — covers FR-011.
-13. **Given** upstream has rotated or revoked signing material since the
-    committed keyring was last refreshed, **when** the update procedure's
-    keyring comparison runs, **then** the reviewer sees the divergence and
-    acceptance stops pending human review — covers FR-007.
+13. **Given** upstream has refreshed, rotated, or revoked signing material
+    since the committed keyring was last refreshed, **when** the update
+    procedure's canonical key-distribution comparison runs, **then** the
+    reviewer sees the divergence classified as refresh or rotation — or sees
+    acceptance stop because the divergence fits neither reviewed shape —
+    covers FR-007.
 14. **Given** a release archive carrying a hostile entry shape — a payload
     entry whose effective path is absolute or carries a parent-directory
-    component, a link entry of any kind, or extended-header keys the
-    inspection does not model, including a `path` override smuggled past
-    a name-only listing — **when** the adoption cross-check's inspection
-    runs, **then** the step refuses before any byte is extracted —
-    covers FR-012.
+    component, a link entry of any kind, or extended-header keys outside
+    the inspection's accepted modeled-or-inert vocabulary, including a
+    `path` override smuggled past a name-only listing — **when** the adoption
+    cross-check's inspection runs, **then** the step refuses before any byte
+    is extracted — covers FR-012.
 
 ## Functional requirements
 
@@ -184,18 +187,33 @@ the head commit.
   stream signing with the same material produces no candidate failure
   anywhere, every execution of the update procedure includes a documented
   human-performed comparison of the committed key material against upstream's
-  published key distribution — exact set equality, by fingerprint, between
-  the primaries upstream publishes and the pinned primary together with the
-  pin's known-primaries list, which detects rotation, plus a read-only
-  structural comparison of the pinned primary itself — its subkey
-  fingerprints, validity windows, and revocation state — because a
-  compromise revocation changes the key's own structure and never the
-  primary set, so set equality alone is blind to precisely the event this
-  check exists to detect; a failed fetch or unreadable distribution
-  stops acceptance rather than passing silently; and the published material
-  is inspected read-only, never imported into the verification keyring —
-  any divergence stopping acceptance until human review brings the
-  committed reference current. Verifiers that do not
+  published key distribution. The comparison has two halves. Exact set
+  equality, by fingerprint, between the primaries upstream publishes and the
+  pinned primary together with the pin's known-primaries list detects primary
+  rotation. A structural comparison of the pinned primary itself detects the
+  event set equality cannot see — a compromise revocation changing the key's
+  own structure while the release stream keeps the same material. That
+  structural evidence is canonical, never raw key-listing output whose
+  meaning moves with the clock: each primary or subkey record retains only
+  what is stored in the key material — record type, algorithm, key length,
+  creation time, expiry time, full fingerprint, lowercase capabilities, and
+  a revoked flag — while the computed validity letter apart from revocation,
+  the uppercase usability capability letters, and owner-trust are dropped.
+  A failed fetch or unreadable distribution stops acceptance rather than
+  passing silently. Inspection is read-only in the operational sense: every
+  read runs in a disposable `GNUPGHOME` created for that invocation and
+  deleted afterward, because even key-listing commands create keyring state;
+  the verification keyring itself is built only from committed material.
+  The comparison has three readings. Identical evidence proceeds. A
+  refresh — the same primaries, with divergence confined to an added subkey
+  or an extended expiry — requires disposable-keyring evidence that the
+  pinned primary's own signatures bind the change. A rotation — a primary
+  added, removed, or revoked — requires full chain validation plus
+  independent evidence: the reviewer records any predecessor certification's
+  date against the predecessor's expiry and revocation state, and names one
+  independent channel for the new fingerprint. Divergence outside the
+  reviewed refresh and rotation shapes stops acceptance; it is never waved
+  through as approximately routine. Verifiers that do not
   inspect expiration and revocation at all (such as `gpgv`) are not
   accepted, because they cannot implement this requirement.
 - **FR-008** The vendored release is pinned in reviewable metadata: the
@@ -286,87 +304,111 @@ the head commit.
 - **FR-010** A continuous-integration job builds and tests `swift-tor`
   against pull requests that alter the vendored backend.
 - **FR-011** Accepting a candidate release includes the divergence audits
-  against the pin it succeeds, run as documented shell commands whose output
-  the reviewer reads. Every file upstream newly publishes within the vendored
+  against the pin it succeeds, run as documented commands whose evidence the
+  reviewer reads. Evidence-generating tooling prints complete normalized
+  lists and exits zero; it never renders a pass-or-fail verdict, which stays
+  with the reviewer and the three machine checks. The file audit's inventory
+  unit is exact: regular-file payload member paths as the validated archive
+  inspector emits them, with the release root prefix stripped and directory
+  entries excluded. Every file upstream newly publishes within the vendored
   selection's scope is classified — copied into the vendored trees, or
   intentionally excluded with the exclusion recorded — and an unclassified
   file stops acceptance: both sides of the byte-for-byte reproduction share
   the committed filters, so a silently dropped file reproduces green on an
-  incomplete tree and only the classification can catch it. Upstream's
-  configurable algorithm surface is diffed between pin and candidate with
-  the same force — a minor release can add default-on disablable algorithms,
-  and any divergence receives a documented human decision before acceptance
-  rather than drifting in silently — where the surface means the option
-  declarations, the defaults and cascade tables, the deprecated-option
-  registry, and the generated feature macros alike, because a flipped
-  default or a moved cascade edge hides behind byte-identical declarations.
-  The same audit pass compares the local triple encoding as one surface —
-  the Configure flag set, the copying filters' exclusions, and the
+  incomplete tree and only the classification can catch it. The compiled-C
+  half of that classification uses upstream's evaluated build data rather
+  than shell inference: the Configure extractor emits the compiled-source
+  inventory's not-vendored list, the reviewed whole-tree set of intentional
+  omissions is committed and diffed at every adoption, a newly compiled but
+  unvendored file stops for the reviewer's decision, and a vendored file
+  upstream does not compile is dead content the gate's compiled-source scan
+  refuses. Headers and `.inc` files are not part of upstream's compiled-source
+  inventory, so their inventories are still compared as sorted regular-file
+  lists. Upstream's configurable algorithm surface is diffed between pin and
+  candidate with the same force — a minor release can add default-on
+  disablable algorithms, and any divergence receives a documented human
+  decision before acceptance rather than drifting in silently. The surface
+  evidence is upstream's evaluated disabled-feature set with reasons —
+  option, default, or cascade — rather than a raw `Configure` source diff,
+  because that evaluated set makes declarations, defaults, cascade edges,
+  and removed options visible in one form; deprecated-option behavior
+  visible in generation output and the generated feature macros are compared
+  with it. The same audit pass compares the local triple encoding as one
+  surface — the Configure flag set, the copying filters' exclusions, and the
   generated `OPENSSL_NO_*` macros — since reproduction shares those inputs
   on both sides and cannot detect their desynchronization.
 - **FR-012** Every adoption of a new version cross-checks the signed tag's
   full tree content against the signature-verified release archive: the
   archive signature is verified under the same isolated-keyring discipline,
   the archive's SHA-256 computed — recorded as the adoption's anchor when
-  the candidate is new, compared against the pinned anchor when
-  re-verifying an already-adopted version, a mismatch refusing the step —
-  the archive's entries are inspected before extraction with their
-  effective paths evaluated as the extractor computes them — extended
-  headers override entry names, so a name-only listing would miss an
-  absolute or parent-directory path the extraction honors — the
-  archive-metadata entries themselves parsed rather than skipped, which
-  fixes the minimum the inspection command must expose: a plain `tar`
-  listing applies extended-header overrides silently and suppresses the
-  metadata records, so the guide's named command must surface the
-  extended-header record contents themselves, and a `path` or `linkpath`
-  key in a global header, any `linkpath` override anywhere, and any
-  override key the inspection does not model each refuse the step
-  unread — and any
-  payload entry whose effective path is absolute or carries a
-  parent-directory component — or whose type is other than a regular file
-  or directory — refusing the step — and the extracted tree is diffed
-  against
-  the tag commit's complete tree as `git ls-tree` enumerates it, never the
-  `git archive` export, because export-ignore attributes are read from the
-  tree being archived and a substituted tree would control its own
-  exclusions. The diff is the verdict surface, and entries present in
-  both trees come first: any file the tag commit and the archive both
-  carry whose content differs refuses the adoption outright — measured
-  to never occur across both verified versions, and unreviewable when
-  it does, because the two directly signed artifacts diverging is the
-  substitution this cross-check exists to catch. The path-classified
-  remainder is read in two tiers. Any
-  entry at a path the pipeline consumes refuses the adoption outright and
-  unreviewably — the consumed paths being the generation closure rather
-  than a hand-maintained list: the vendored roots as `vendir.yml` maps
-  them; the version metadata `VERSION.dat` and the generation entry
-  points `Configure` and `config` at the tree root; the
-  `Configurations/` directory; the template renderer `util/dofile.pl`,
-  its support library `util/perl/`, and the template helpers generation
-  executes, measured to include `util/mkbuildinf.pl` and
-  `util/file-from-stdout.pl`; every `build.info` file and `.in` template
-  anywhere in the tree; and every Perl module and data file those
-  templates and build rules load, wherever they live — the exact closure
-  derived from upstream's build graph at each adoption and recorded in
-  the update-procedure guide — because export-ignored content there
-  would execute or shape vendored output while never appearing in the
-  direct-signed archive. The closure is exact-path rather than
-  whole-directory because the measured tag-only set carries one entry
-  inside a partially consumed directory — `util/mktar.sh`, the script
-  upstream uses to build the release archive itself, publication
-  machinery by construction and benign in both measured versions — and
-  a whole-directory rule over `util/` would refuse every adoption on
-  it; any
-  archive-only entry refuses pending human review, no benign instance
-  being known. Every remaining tag-only entry must classify as upstream's
-  publication machinery — repository metadata and dotfiles, development
-  tooling, submodule entries — measured to be nothing else across both
-  verified versions. Because upstream measurably evolves that membership
-  between releases, the update procedure records the reference sets per
-  version: a novel entry inside the benign categories does not refuse the
-  adoption but must be individually examined, its classification recorded
-  in the adoption evidence, and the reference set updated deliberately in
-  the same reviewed change; an entry outside them refuses the adoption.
+  the candidate is new, compared against the pinned anchor when re-verifying
+  an already-adopted version, a mismatch refusing the step — and the verified
+  compressed archive is decompressed once through a byte-counting cap into
+  a fresh private temporary file, any output beyond the reviewed
+  uncompressed-size ceiling refusing the step before the file is complete,
+  so inspection and extraction consume the same uncompressed byte stream.
+  Before any extraction, the committed validation helper strictly
+  inspects that stream and emits its complete payload-member allow-list in
+  NUL-separated form. The inspection evaluates effective paths as the
+  extractor computes them — a per-file pax `path` override is the extraction
+  name and is validated under the same rules — while a `path` or `linkpath`
+  key in a global header, any `linkpath` override anywhere, and any override
+  key outside the accepted modeled-or-inert vocabulary each refuse the step
+  unread. Payload entries are accepted only as regular files and directories
+  whose effective paths are printable-ASCII relative paths without empty,
+  dot, or parent-directory components, glob-significant characters, leading
+  dashes, or host-dependent separator or drive-letter forms; links and every
+  special entry type, duplicate or case-colliding paths, members nested
+  beneath a regular file, malformed pax framing, consecutive extended
+  headers, implementation-specific numeric encodings, trailing data, and the
+  reviewed count, depth, and size ceilings each refuse unread. Extraction
+  then uses
+  the system tar constrained to the inspector's exact approved member names
+  with `--null --no-recursion -T` into a fresh empty private directory,
+  never an unconstrained extraction, and never an unattended pipeline step.
+  The extracted tree is diffed against the tag commit's complete tree as
+  `git ls-tree` enumerates it, never the `git archive` export, because
+  export-ignore attributes are read from the tree being archived and a
+  substituted tree would control its own exclusions. The diff is the verdict
+  surface, and entries present in both trees come first: any file the tag
+  commit and the archive both carry whose content differs — or any path
+  whose object type differs — refuses the adoption outright, measured to
+  never occur across both verified versions and unreviewable when it does,
+  because the two directly signed artifacts diverging is the substitution
+  this cross-check exists to catch. The tag-only remainder is controlled by
+  a deletion differential, not a generation-input closure. Its regular files
+  form the deletion list; submodule gitlinks are never deletion entries, and
+  any other non-regular tag-only entry — a symlink most importantly — refuses
+  the adoption outright rather than entering the differential. Before any
+  regeneration executes upstream code, any deletion-list path under a
+  vendored upstream root as `vendir.yml` maps one, or under `Configurations/`,
+  `util/perl/`, or `external/perl/`, refuses the adoption with no exceptions —
+  those are the locations where execution can shape output without leaving a
+  byte difference. The vendoring tool's adoption-test mode validates that every
+  deletion-list entry is a tracked regular file in the verified checkout,
+  copies that checkout to a disposable directory without ever mutating the
+  verified cache, deletes the listed paths there, runs the tool's own
+  generation path against the copy with its output directed to a second
+  disposable directory, and compares those outputs byte-for-byte with the
+  baseline regeneration's generated files. Any difference refuses the
+  adoption; a Configure or make failure in the copy is reported as a
+  consumed tag-only path, naming the failing step, and likewise refuses —
+  never as an ordinary tool failure to retry around. No closure artifact is
+  recorded, because the measured evaluated build data omits the very support
+  modules whose inclusion a closure would most need to prove. This is why
+  `util/mktar.sh` needs no named exception: it is publication machinery in
+  both measured versions and passes the differential, while a file that does
+  shape generation cannot escape by classification. Any archive-only entry
+  refuses pending human review, no benign instance being known. Every
+  remaining tag-only entry must classify as upstream's publication
+  machinery — repository metadata and dotfiles, development tooling,
+  submodule entries — measured to be nothing else across both verified
+  versions. Because upstream measurably evolves that membership between
+  releases, the update procedure records the reference sets per version: a
+  novel entry inside the benign categories does not refuse the adoption but
+  must be individually examined, its classification recorded in the adoption
+  evidence, and the reference set updated deliberately in the same reviewed
+  change; an entry outside them refuses the adoption.
   The vendoring pipeline consumes the git checkout, so nothing outside
   this comparison can reach the vendored trees or the generation
   machinery. The extraction this step performs is
@@ -393,9 +435,10 @@ consumers. Evidence for each row lives in [research.md](./research.md) §6.
 | Post-quantum families (LMS, ML-DSA, ML-KEM, SLH-DSA) | **Remain disabled** per the constitution's algorithm-selection policy — unchanged | The generated configuration's macro set is verified to carry all required disabling macros at every adoption audit |
 | QUIC, HPKE | No decision — not new in 4.x | QUIC default-enabled since 3.2 and already compiled in the vendored 3.6.2; `hpke.h` already present |
 | TLS 1.3 PSK / 0-RTT resumption | No decision — pre-existing surface, unchanged | Reviewed for behavior change rather than novelty; none found |
-| Deprecated elliptic curves in TLS negotiation | No decision — upstream tightened to default-off in 4.x | Upstream's direction is the project's; nothing to enable or defend |
-| Explicit (non-named) curve parameters in keys and certificates | No decision — compiled out in the measured 4.1.1 generation with no project flag, upstream's own tightening | X9.62 explicit parameters essentially unused in real-world certificates and keys; upstream's direction is the project's |
-| Engines, SSLv3 | No decision — removed upstream in 4.0 | Forced removal; consumer fallout is the compatibility-repair concern the spike measured as empty |
+| Deprecated elliptic curves in TLS negotiation (`tls-deprecated-ec`) | No decision — upstream tightened to default-off in 4.x | Upstream's direction is the project's; nothing to enable or defend |
+| Explicit (non-named) curve parameters in keys and certificates (`ec_explicit_curves`) | No decision — compiled out in the measured 4.1.1 generation with no project flag, upstream's own tightening | X9.62 explicit parameters essentially unused in real-world certificates and keys; upstream's direction is the project's |
+| Process-exit cleanup (`atexit`) | No decision — upstream removed automatic `atexit()` cleanup in 4.0; the compatibility option is inert and always disabled | Operating-system process teardown reclaims the data; consumers with leak-detector noise can call `OPENSSL_cleanup()` explicitly |
+| Engines, SSLv3 (`ssl3`, `ssl3-method`) | No decision — removed upstream in 4.0 | Forced removal; consumer fallout is the compatibility-repair concern the spike measured as empty |
 
 Feature selection remains generation-time and uniform for all consumers:
 SwiftPM traits are architecturally incapable of subtracting surface
@@ -440,16 +483,18 @@ promised.
   the candidate-mode strictness applies only when authorizing new
   releases, which is why the trust-anchor switch to the current primary is
   part of the migration itself rather than a prerequisite.
-- **Upstream signing-key rotation** — subkeys rotate roughly yearly under the
-  stable primary: when candidates begin failing closed, the human-reviewed
-  refresh imports updated key material verified against the pinned
-  primary-key fingerprint. The per-bump comparison diagnoses rotation
-  and revocation at every adoption — rotation usually surfacing even
-  earlier, through candidates failing closed; a compromise
+- **Upstream signing-key refresh and rotation** — subkeys rotate roughly
+  yearly under the stable primary, and the current signing subkey measured
+  for 4.1.1 expires years before its primary: the routine divergence is
+  therefore a subkey refresh, not a primary rotation. The canonical
+  comparison distinguishes the two before any remedy runs — a same-primary
+  subkey addition or expiry extension authorized by the pinned primary's own
+  binding signatures, versus a primary addition, removal, or revocation
+  requiring the full chain and independent-channel evidence. A compromise
   revocation that leaves the release stream signing with the same material
-  announces itself nowhere else, which is what the comparison exists for —
-  and the latency of that detection is bounded only by the next adoption,
-  a risk accepted in writing with the dropping of any scheduled monitor.
+  announces itself nowhere else, which is what the comparison exists for,
+  and the latency of that detection is bounded only by the next adoption, a
+  risk accepted in writing with the dropping of any scheduled monitor.
 - **Vendored-defect proof-of-concept tests flip** — measured in the spike,
   not hypothetical: upstream rewrote the TLS 1.2 raw-public-key trace parser
   in 4.x, so the tracked defect's reproduction becomes a regression test
@@ -516,17 +561,17 @@ promised.
   table above.
 - The update procedure works on macOS and Linux with plain `git`, `gpg`,
   `tar`, Perl, `make`, `curl` and the platform's SHA-256 tool for the
-  downloads and hash comparisons the procedure performs, Python 3 for
-  the archive extended-header inspection no stock `tar` command
-  expresses ([research.md](./research.md) §4), `vendir` pinned
+  downloads and hash comparisons the procedure performs, `vendir` pinned
   by the recorded hashes, the existing
   `VendirSync` tool, and the committed validation helper — compiled from its
   reviewed source with the same Swift toolchain building the package already
-  requires. `gpg` is not stock on macOS and is obtained through the
-  platform's verified package channel as a one-time prerequisite; it is
-  treated as platform trust base narrowed to a cryptographic oracle — every
-  verification-policy decision enforced by the helper's strict evaluation
-  rather than trusted to the verifier.
+  requires, and carrying the strict signature evaluation, archive
+  inspection, and canonical key-distribution evidence format. `gpg` is not
+  stock on macOS and is obtained through the platform's verified package
+  channel as a one-time prerequisite; it is treated as platform trust base
+  narrowed to a cryptographic oracle — every verification-policy decision
+  enforced by the helper's strict evaluation rather than trusted to the
+  verifier.
 - The constitution's security-review process applies to the migration merge;
   the constitution itself is amended for the 4.x backend as a migration
   deliverable.

@@ -3,7 +3,7 @@ feature: 002
 title: Provenance-verified migration to OpenSSL 4.1.1
 phase: null
 status: In Progress
-updated: 2026-12-20
+updated: 2026-12-23
 adrs: [0002, 0003, 0005]
 ---
 
@@ -33,7 +33,8 @@ prefetch into `.vendir-cache/openssl/`, `vendir sync` through the committed
 filters, regeneration inside the cache checkout — with the sync-pattern
 changes the spike validated, plus the committed validation helper
 (`Development/Vendoring/Verifier`) carrying strict signature-transcript
-evaluation · **Generation model** for the defect correction: one small
+evaluation, narrow archive inspection, and canonical key-distribution
+evidence · **Generation model** for the defect correction: one small
 project-owned Configure target inheriting upstream's `linux-x86_64` and
 overriding nothing but the width selection, plus per-platform compile
 definitions and documented generation-time normalizations, the exact
@@ -177,6 +178,22 @@ GitHub-hosted runners, the pin match not yet exercisable — recorded in
 predecessor primary, and pin-mode re-verification does not fail on signer
 expiry — the strict candidate semantics apply only to new authorizations.
 
+**The adoption evidence machinery.** The human-supervised update procedure
+carries a small amount of first-party machinery beyond the continuous gate,
+divided deliberately between supervised refusal gates and evidence
+normalization. The validation helper's archive inspector is a refusal gate:
+it strictly inspects the uncompressed release archive before extraction and
+emits the member allow-list; extraction is contingent on its acceptance of
+that narrow shape. `VendirSync`'s adoption-test mode is likewise a refusal
+gate, performing the tag-only deletion differential in a disposable copy of
+the verified cache, never by mutating or exempting that cache. The
+key-material canonicalizer and the Configure extractor are evidence
+normalization only: they print clock-stable key records, upstream's
+evaluated compiled-source list, and the disabled-feature evidence, exiting
+zero without comparing or deciding. None of this is a fourth continuous
+machine verdict; acceptance remains the documented human review required by
+[ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md).
+
 **The swap in three commits.** The atomic replacement is structured for
 review: one commit for the trust-anchor switch and pin bump (the committed
 key file moves to the current primary — authorized by the predecessor
@@ -282,17 +299,17 @@ inventory, sequenced after the swap rather than entangled with it.
   changes, or a second maintainer must vendor without the Swift toolchain.
   The design analysis is preserved in [research.md](./research.md) §9 for
   the future specification that will own it.
-- **Archive-entry inspection** — deep machine inspection of hostile-shape
-  archive entries. The human-supervised adoption extraction already
-  performs the refusal the procedure can honestly express — absolute
-  paths, parent-directory components, non-regular entries, and
-  override-key manipulation each refuse the step before any write, the
-  inspection reading the extended-header records a plain `tar` listing
-  suppresses (FR-012; mechanism measured in
-  [research.md](./research.md) §4) — and both current tarballs were measured to
-  contain only regular files and directories under one root. Deeper
-  inspection machinery is deferred. Trigger: when tarball extraction
-  enters an unattended pipeline.
+- **General-purpose archive tooling beyond the narrow inspector** — the
+  adoption procedure now carries a deliberately narrow first-party tar
+  inspector because extraction-time safety cannot be expressed honestly in
+  shell and OpenSSL's measured publication shape is small (FR-012; mechanism
+  measured in [research.md](./research.md) §4). What remains deferred is a
+  general tar reader or unattended extraction pipeline: support for arbitrary
+  pax keys, links, sparse entries, non-ASCII names, implementation-specific
+  numeric encodings, or unattended automation. Trigger: when tarball
+  extraction enters an unattended pipeline, at which point this narrow
+  inspector's fixture evidence and the abandoned deep-parser cost analysis
+  are both inputs to that future design.
 - **Update automation** — Dependabot-like proposals of verified upstream
   releases as reviewable pull requests. Its own future feature with its own
   spec; the investigation is preserved in [research.md](./research.md) §10.

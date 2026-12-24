@@ -163,21 +163,36 @@ decision:
   metadata and dotfiles (the `.github/` tree largest among them), `dev/`
   release tooling, two test-tree `.gitignore` files, and `util/mktar.sh`,
   none under `ssl/`, `crypto/`, `include/`, or `providers/` — with
-  `util/mktar.sh` the one entry inside a partially consumed directory:
-  generation genuinely reads `util/dofile.pl` and `util/perl/` but never
-  the archive-building script itself. The directory's consumption is
-  measured precisely, because hand enumeration measurably fails here:
-  the first hand-drafted list of this set omitted real consumers the
-  measurement then caught: generation also executes `util/mkbuildinf.pl` — the
-  generator the committed `buildinf.h` names as its producer — and
-  `util/file-from-stdout.pl`, which the `.in` template rules use, and
-  Configure reads `VERSION.dat` at the tree root, while the generated
-  error tables and object databases pull further Perl modules and data
-  files into the closure. That failure is why FR-012 defines the
-  consumed set as the generation closure derived from upstream's build
-  graph at each adoption — exact-path rather than whole-directory,
-  because `util/` itself is the standing counterexample to
-  whole-directory rules. The
+  `util/mktar.sh` the one entry inside a partially consumed directory and
+  therefore the standing counterexample to whole-directory rules. Hand
+  enumeration measurably fails here: the first hand-drafted consumption
+  list omitted real consumers the measurement then caught — generation
+  executes `util/mkbuildinf.pl`, the generator the committed `buildinf.h`
+  names as its producer, and `util/file-from-stdout.pl`, which the `.in`
+  template rules use, while Configure reads `VERSION.dat` at the tree root.
+  The evaluated build data still cannot carry the closure FR-012 originally
+  imagined: in a generated 4.1.1 `configdata.pm`, `util/mkbuildinf.pl`,
+  `crypto/objects/objects.txt`, and `external/perl/MODULES.txt` are
+  recorded, but the Perl modules that Configure and the generators actually
+  load are not — `util/perl/OpenSSL/Template.pm`, `config.pm`,
+  `fallback.pm`, `Glob.pm`, `Util.pm`, `Ordinals.pm`, `paramnames.pm`, and
+  `OID.pm`; `Configurations/platform/Unix.pm` and
+  `Configurations/gentemplate.pm`; `util/dofile.pl`; `VERSION.dat`; and
+  `crypto/perlasm/x86_64-xlate.pl` are all absent. A closure built from
+  that data would therefore omit exactly the paths where a tag-only
+  addition would be most dangerous. The replacement control is measured
+  directly: deleting all 66 tag-only files from a 4.1.1 checkout — the
+  other 11 of the 77 tag-only entries are submodule gitlinks, empty in
+  both trees — and running the unmodified production regeneration
+  completed in 28.7 seconds with a byte-identical generated tree and an
+  empty outer `git status`. That proves non-interference for the
+  production target and flags, not for every configuration; T036's target
+  correction reruns it. It does not detect a hypothetical execution that
+  leaves output unchanged, which is why FR-012 adds the static refusal for
+  the support directories `Configurations/`, `util/perl/`, and
+  `external/perl/`; and a Configure or make failure in the deletion run
+  is read as proof that generation consumes a tag-only path, not as an
+  ordinary tool failure. The
   membership measurably churns between the two versions — workflow files
   added, renamed, and retired as upstream's CI evolves — so the set is a
   per-version reference, never a fixed expectation. Because export and
@@ -188,24 +203,47 @@ decision:
   attributes are read from the tree being archived: a substituted tree
   would control its own exclusions and could hide additions the vendoring
   checkout — which applies no export-ignore rules — still consumes. The
-  measured churn is what shapes FR-012's two-tier reading: strict
+  measured churn is what shapes FR-012's classification discipline: strict
   equality against a fixed recorded set would refuse every legitimate
-  adoption, so the invariant that never varies — nothing at a path the
-  pipeline consumes — carries the machine force, while novel entries
-  inside the benign categories receive individual human examination.
-- The extended-header inspection FR-012 requires is measured feasible,
-  and the mechanism is not any stock `tar` (2026-12-20, a hostile
-  fixture crafted locally with `path` overrides and unrecognized keys):
-  macOS's `tar` applies the overrides and displays effective paths in
-  its listing — the path half is stock-visible — but suppresses the
-  metadata records themselves and every unrecognized key; core Perl's
-  `Archive::Tar` exposes neither effective names nor record contents;
-  Python 3's `tarfile` module exposes both — effective member names
-  and the complete extended-header dictionary, unrecognized keys
-  included. Python 3 is present wherever the Swift toolchain is on
-  macOS and near-universal on Linux, so the guide names it as the
-  inspection tool alongside the existing `gpg` prerequisite — one more
-  documented prerequisite rather than a bespoke parser.
+  adoption, so content overlap and the deletion differential carry the hard
+  refusal force, while novel entries inside the benign categories receive
+  individual human examination.
+- The extended-header inspection FR-012 requires is measured feasible only
+  as a narrow first-party parser, not as a stock-command listing or a
+  general archive library (2026-12-20, hostile fixtures crafted locally with
+  `path` overrides and unrecognized keys): macOS's `tar` applies overrides
+  and displays effective paths in its listing — the path half is
+  stock-visible — but suppresses the metadata records themselves and every
+  unrecognized key; core Perl's `Archive::Tar` exposes neither effective
+  names nor record contents; Python 3's `tarfile` module exposes both
+  surfaces, but exposing them is not the required evidence — the procedure
+  needs one strict interpretation of framing, override precedence, entry
+  type, collision, and end-marker behavior, not another extensible parser
+  whose acceptance semantics must themselves be audited. The committed
+  validation helper therefore owns the inspector. It is intentionally
+  narrower than a general tar reader: regular files and directories only,
+  printable-ASCII relative names, strict octal and checksum forms, strict
+  length-exact pax records, one leading global header carrying only
+  `comment`, modeled per-file `path` overrides, no links or special
+  entries, no duplicate or case-colliding paths, no members beneath regular
+  files, and reviewed count, depth, and size ceilings. Against the
+  tar-minefield corpus (`spack/untar` at `b811253c6b17d31bff31cd0d2c19a5a1908438da`)
+  it accepts the release-shaped global-`comment` positive control and has
+  zero false accepts across the corpus's reject cases; the intentionally
+  narrower shape rejects some archives the corpus labels acceptable, which
+  is fail-closed behavior rather than a compatibility requirement. That
+  corpus pass was a one-time measurement against the referenced commit, not
+  a committed regression suite; the reusable controls are the helper's
+  induced fixtures and the real-release measurements that follow. Both real
+  releases pass the positive control exactly: 3.6.2 measures 5,844
+  regular files and 306 directories in 139,601,920 uncompressed bytes;
+  4.1.1 measures 6,063 regular files and 324 directories in 143,493,120
+  bytes, maximum path depth eight, no links, and one global header whose
+  sole `comment` is the release commit `e6d19b7ea82019f3b12f1dc6c291e4d7bda36e39`.
+  The constrained extraction mechanism is measured end-to-end on that real
+  archive: system `tar` consuming the inspector's NUL-separated allow-list
+  with `--null --no-recursion -T` produced a tree byte-identical to an
+  unconstrained extraction, with no extraction warning.
 - Both artifacts for 4.1.1 are signed by the same release-automation subkey
   (`C46ED3F2…` under primary `B146647E…`), three seconds apart. The archive
   signature covers the bytes directly; the tag signature binds content
@@ -284,6 +322,29 @@ decision:
   never *authorize* — authorization enters exclusively through the
   human-reviewed refresh — and the per-bump comparison's divergence
   detection inherits the same residual, stated openly.
+- The raw colon listing is not a stable comparison artifact. The committed
+  predecessor primary measured under gpg 2.5.24 lists `pub:e:4096:1:…:sc`
+  after expiry and `pub:-:4096:1:…:scS` before it: the computed validity
+  letter flips with the clock, and the uppercase “usable” capability letter
+  disappears with it even though the stored key material did not change.
+  The canonical form therefore keeps only stored fields — record type,
+  algorithm, key length, creation time, expiry time, full fingerprint,
+  lowercase capabilities, and the revoked flag — and drops owner-trust, the
+  uppercase usability letters, and every other computed validity state.
+  Whether gpg omits a subkey with an invalid binding signature from this
+  listing was not verified; the refresh path's binding-signature check does
+  not depend on that behavior, and the clock-dependent fields were measured
+  on gpg 2.5.24 alone.
+- The next routine divergence is measurably a refresh, not a rotation: the
+  current signing subkey `C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2` was
+  created 2026-05-26 and expires at epoch 1811344127, while its primary
+  `B146647E45A7B33947AB226B2A2C87D161692D40` runs to 2031. That measured
+  shape is why FR-007 distinguishes same-primary subkey refresh from
+  primary rotation rather than sending every divergence down the rotation
+  path. “Read-only” inspection also has a measured meaning: even
+  `gpg --show-keys` creates `pubring.kbx` and `trustdb.gpg` under its
+  `GNUPGHOME`, so the procedure's read-only surface is a fresh disposable
+  home per invocation, deleted afterward, never the verification keyring.
 - Distribution practice converges on adoption-time verification as the
   control: Arch's OpenSSL package verifies the archive signature against
   pinned keys at build time, Gentoo through a dedicated keyring, Debian
@@ -454,16 +515,43 @@ decision:
   the commit is pinned, but the sidecar's epoch is hand-written, and a
   mistyped epoch would otherwise flow into `buildinf.h` reproducing
   green — wrong in the same way on every host, invisible to the gate.
-- Strict parsing beyond signature evaluation was costed, not assumed away:
-  the archive-inspection implementation grew to roughly 3,000 lines against
-  a 750-line estimate — verification code that itself needs review and
-  tests — while the audits it mechanized run as about six lines of shell
-  whose output a reviewer reads, and the archive it inspected no longer
-  enters any unattended pipeline. Shell string manipulation remains
-  unacceptable for the signature transcript — a hand-rolled parser of a
-  fail-closed security gate is exactly where spliced evidence would hide —
-  which is why precisely that one evaluation stays in the compiled,
-  test-covered helper.
+- The deletion differential has to preserve the cache's chain of custody
+  rather than carve an exception into the refusal just measured. The first
+  28.7-second measurement deleted files in the real cache and re-ran the
+  whole pipeline only because today's prefetch does not yet check for a
+  dirty cache; it proves the 4.1.1 property, not the final mechanism. The
+  adoption-test mode therefore statically refuses overlap with the vendored
+  upstream roots or the three support directories before any regeneration
+  executes upstream code, performs the normal verified prefetch and baseline
+  regeneration unchanged, validates every listed path as a tracked regular
+  file, copies the verified checkout to a disposable directory, deletes
+  there, and reuses the tool's own generation implementation with the output
+  destination parameterized — the seam
+  already present at `Configure.regenerate(repoRoot:cacheURL:sourceDateEpoch:)`,
+  whose cache location is a parameter while the destination copy into
+  `Sources/` is not yet. Configure and make failure in the copy report a
+  consumed tag-only path with the failing step named, distinct from a
+  byte-different output tree. The verified cache is never mutated and never
+  restored, so there is no sanctioned dirty-cache path and no restore step
+  to get wrong.
+- Strict machine parsing was costed, not assumed away: the abandoned
+  general archive-inspection implementation grew to roughly 3,000 lines
+  against a 750-line estimate — verification code that itself needs review
+  and tests. That evidence still rejects a general tar parser. It does not
+  reject the narrow inspector now measured in §4, which is small precisely
+  because it refuses every shape outside OpenSSL's measured publication
+  form, and which expresses a boundary shell cannot honestly express:
+  effective pax paths, strict record framing, entry types, collision order,
+  and end-marker behavior before any extraction. The same distinction
+  governs the audit and key-distribution tooling. It normalizes evidence a
+  reviewer cannot reliably transcribe — compiled-source and disabled-feature
+  lists from upstream's evaluated build data, and clock-stable key fields
+  from gpg's colon output — but prints lists and exits zero, never a
+  pass-or-fail verdict. Verdicts stay with the three machine checks and the
+  human reviewer. Shell string manipulation remains unacceptable for the
+  signature transcript — a hand-rolled parser of a fail-closed security
+  gate is exactly where spliced evidence would hide — which is why that
+  evaluation stays in the compiled, test-covered helper.
 - The sibling-project comparison, honestly taken: neither sibling vendoring
   pipeline verifies signatures, and neither has performed an upstream bump
   since migrating; one abandoned a 1,596-line check script for a ~60-line
@@ -486,6 +574,32 @@ decision:
   all 21 constitution-required disabling macros *plus eight new ones*,
   including `OPENSSL_NO_CT_VALIDATION` — a developer-instrumentation gate,
   not Certificate Transparency (§6) — drift that only a diff surfaces.
+  The migration-scale file audit shows why the evidence is generated rather
+  than transcribed. With the inventory unit defined exactly — regular-file
+  payload member paths, the release-root prefix stripped, directory entries
+  excluded — 3.6.2→4.1.1 carries 570 newly published regular files (593
+  payload member paths when the 23 new directories are included, the source
+  of the earlier count discrepancy). Of the 107 new `.c` files under
+  `crypto/`, `ssl/`, and `providers/`, 79 are compiled upstream and
+  vendored, one is compiled upstream and not vendored —
+  `providers/implementations/rands/seed_src_jitter.c`, the single file
+  requiring a reviewer verdict — 23 are not compiled upstream and not
+  vendored, and four are vendored despite upstream not compiling them, the
+  dead-file class the gate's compiled-source scan refuses. Across the whole
+  tree, not merely new files, the compiled-but-not-vendored set is small
+  enough to commit as the reviewed intentional-omissions reference: ten
+  files — seven `crypto/evp/e_*.c` wrappers for disabled ciphers,
+  `rand_win.c`, `ssl_rsa_legacy.c`, and the jitter file. The evaluated
+  disabled-feature comparison is likewise small because it reads
+  `configdata.pm` rather than diffing `Configure` source: fourteen lines,
+  surfacing `ec_explicit_curves`, `tls-deprecated-ec`, and `atexit` as
+  upstream-default-disabled in 4.1.1 and the disappearance of `ssl3` and
+  `ssl3-method` with the removed protocol. The audit's limits are explicit:
+  headers and `.inc` files are outside the compiled-source inventory and
+  still need sorted-list comparison; the disabled-set measurement is from
+  the macOS production target even though the compiled-source inventory
+  matched across the five measured targets earlier; and the outputs are
+  evidence lists, never machine verdicts.
 
 ## 6. OpenSSL 4.x feature policy
 
@@ -554,22 +668,34 @@ outcomes:
   TLS 1.3 PSK and 0-RTT resumption, compiled in both versions — upstream's
   4.x change records carry no negotiation or acceptance-behavior change
   for them, so the review found none to document.
-- Explicit (non-named) curve parameters: the measured 4.1.1 generation
-  carries `OPENSSL_NO_EC_EXPLICIT_CURVES` with no project flag — upstream's
-  own tightening, compiling the X9.62 explicit-parameter form out of key
-  and certificate handling. The form is essentially unused in real-world
-  certificates and keys, which is what makes upstream's direction costless
-  to adopt: nothing a consumer plausibly holds depends on it.
+- Explicit (non-named) curve parameters (`ec_explicit_curves`): the measured
+  4.1.1 generation carries `OPENSSL_NO_EC_EXPLICIT_CURVES` with no project
+  flag — upstream's own tightening, compiling the X9.62 explicit-parameter
+  form out of key and certificate handling. The form is essentially unused
+  in real-world certificates and keys, which is what makes upstream's
+  direction costless to adopt: nothing a consumer plausibly holds depends
+  on it.
+- Process-exit cleanup (`atexit`): upstream removed libcrypto's automatic
+  `atexit()` cleanup in 4.0 and retains `no-atexit` only as an inert
+  compatibility spelling, so the evaluated 4.1.1 disabled set carries
+  `atexit=default` even though there is nothing left to enable. Operating
+  system process teardown now reclaims the global data; upstream notes that
+  leak detectors can report reachable memory at exit and that applications
+  wanting quiet reports may call `OPENSSL_cleanup()` explicitly. That is a
+  behavior note for consumers, not a feature decision the project can or
+  should reverse.
 - The post-quantum row's evidence lives in §5 rather than here: the 4.1.1
   generation carries all 21 constitution-required disabling macros,
   measured — the verification the decision table's "verified at every
   adoption audit" phrase operationalizes through FR-011's surface diff.
 - Default-disabled upstream, so no decision is needed: TFO, KTLS, SCTP,
   compression, `sslkeylog`, weak ciphers, and — newly tightened in 4.x —
-  deprecated elliptic curves in TLS negotiation.
+  deprecated elliptic curves in TLS negotiation (`tls-deprecated-ec`).
 - Upstream's dependency cascades resolve some interactions for free: the
   project's `no-blake2` already cascades to disable Argon2 in both versions.
-- Forced removals (no choice exists): engines and SSLv3 are gone in 4.0.
+- Forced removals (no choice exists): engines and SSLv3 are gone in 4.0,
+  with the evaluated `ssl3` and `ssl3-method` disable entries disappearing
+  because the surface itself no longer exists.
 - Distribution practice confirms the shape: Debian's packaging of the
   OpenSSL 4.0 alpha disables exactly the same small legacy set it has
   carried for a decade (`no-idea no-mdc2 no-rc5`) and nothing else — riding

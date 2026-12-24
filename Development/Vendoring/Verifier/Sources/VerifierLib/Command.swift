@@ -7,6 +7,8 @@
 //
 //  See the accompanying file LICENSE for information
 
+import Foundation
+
 /// The command line, in the library rather than the executable for the same
 /// reason as in `Development/Tools`: behaviour that only exists in the binary
 /// can only be tested by running a process. Because this package takes zero
@@ -39,16 +41,33 @@ public enum Command {
     /// The usage text printed for a malformed invocation.
     public static let usage = """
     usage: verifier evaluate-signature --status-file <path> --gpg-exit <int> --pinned-primary <hex> --mode pin|candidate
+           verifier inspect-archive --tar-file <path>
+           verifier canonicalize-key-material --listing-file <path>
 
-    Evaluates a captured gpg --status-fd transcript as evidence for one of two
-    questions. 'pin' re-verifies an already-adopted pin; 'candidate' authorizes
-    a release nobody has pinned yet and is strict about verification-time
-    expiry and revocation. --gpg-exit is the exit status of the gpg process
-    that produced the transcript — the only completion evidence that exists,
-    since a successful verification writes no terminal token; a nonzero value
-    refuses regardless of what the transcript says. Exit 0 accepts, exit 1
-    refuses, exit 2 is a usage error. The tool evaluates evidence only — it
-    writes nothing.
+    evaluate-signature evaluates a captured gpg --status-fd transcript as
+    evidence for one of two questions. 'pin' re-verifies an already-adopted
+    pin; 'candidate' authorizes a release nobody has pinned yet and is strict
+    about verification-time expiry and revocation. --gpg-exit is the exit
+    status of the gpg process that produced the transcript — the only
+    completion evidence that exists, since a successful verification writes
+    no terminal token; a nonzero value refuses regardless of what the
+    transcript says.
+
+    inspect-archive strictly inspects one uncompressed tar archive before
+    human-supervised extraction. On acceptance its standard output is the
+    complete NUL-separated payload-member allow-list, suitable for
+    tar --null --no-recursion -T; nothing else is written to standard output.
+    A human-readable acceptance summary goes to standard error.
+
+    canonicalize-key-material reads one captured gpg --show-keys --with-colons
+    listing and writes the clock-stable canonical key records to standard
+    output. It does not compare distributions and never renders a verdict;
+    plain diffing and review remain outside the tool.
+
+    Exit 0 completes the requested evidence operation — for evaluate-signature,
+    acceptance — exit 1 refuses or reports unusable evidence, and exit 2 is a
+    usage error. The tool evaluates or normalizes evidence only; it writes no
+    files.
     """
 
     /// Runs one invocation. File contents arrive through `readFile` so tests
@@ -125,6 +144,114 @@ public enum Command {
                 standardError: "refuse: \(describe(refusal))\n"
             )
         }
+    }
+
+    /// Runs one archive-inspection invocation. This entry point is separate
+    /// from the signature evaluator because its input is binary and its
+    /// accepted output is machine-consumed bytes: the NUL-separated member
+    /// list on standard output, with the human-readable summary confined to
+    /// standard error. The optional size preflight lets the process enforce
+    /// the archive ceiling before allocating for the input it is about to read.
+    public static func runArchiveInspection(
+        arguments: [String],
+        fileSize: (String) throws -> UInt64? = { _ in nil },
+        readDataFile: (String) throws -> Data
+    ) -> Result {
+        func usageError() -> Result {
+            Result(exitCode: exitUsageError, standardOut: "", standardError: usage + "\n")
+        }
+        guard let subcommand = arguments.first, subcommand == "inspect-archive" else {
+            return usageError()
+        }
+        let rest = Array(arguments.dropFirst())
+        guard rest.count == 2, rest[0] == "--tar-file", !rest[1].isEmpty else {
+            return usageError()
+        }
+        let archive: Data
+        do {
+            if let size = try fileSize(rest[1]), size > UInt64(TarInspection.maximumArchiveBytes) {
+                return Result(
+                    exitCode: exitRefused,
+                    standardOut: "",
+                    standardError: "refuse: \(TarInspection.Refusal.archiveTooLarge.description)\n"
+                )
+            }
+            archive = try readDataFile(rest[1])
+        } catch {
+            return Result(
+                exitCode: exitRefused,
+                standardOut: "",
+                standardError: "refuse: the tar archive could not be read\n"
+            )
+        }
+        do {
+            let report = try TarInspection.inspect(data: archive)
+            let files = countedNoun(report.regularFileCount, singular: "regular file", plural: "regular files")
+            let directories = countedNoun(report.directoryCount, singular: "directory", plural: "directories")
+            return Result(
+                exitCode: exitAccepted,
+                standardOut: TarInspection.nulSeparatedNames(report.memberNames),
+                standardError: "accept: \(files), \(directories)\(report.hasGlobalComment ? ", one global comment header" : "")\n"
+            )
+        } catch {
+            return Result(
+                exitCode: exitRefused,
+                standardOut: "",
+                standardError: "refuse: \(error.description)\n"
+            )
+        }
+    }
+
+    /// Runs one key-material canonicalization invocation. Like archive
+    /// inspection, standard output is machine-consumed evidence only: the
+    /// canonical records are written there verbatim so they can be redirected
+    /// and diffed, while the human-readable count stays on standard error.
+    public static func runKeyMaterialCanonicalization(
+        arguments: [String],
+        readFile: (String) throws -> String
+    ) -> Result {
+        func usageError() -> Result {
+            Result(exitCode: exitUsageError, standardOut: "", standardError: usage + "\n")
+        }
+        guard let subcommand = arguments.first, subcommand == "canonicalize-key-material" else {
+            return usageError()
+        }
+        let rest = Array(arguments.dropFirst())
+        guard rest.count == 2, rest[0] == "--listing-file", !rest[1].isEmpty else {
+            return usageError()
+        }
+        let listing: String
+        do {
+            listing = try readFile(rest[1])
+        } catch {
+            return Result(
+                exitCode: exitRefused,
+                standardOut: "",
+                standardError: "refuse: the key-material listing could not be read\n"
+            )
+        }
+        do {
+            let canonical = try KeyMaterialCanonicalization.canonicalize(listing)
+            return Result(
+                exitCode: exitAccepted,
+                standardOut: canonical.text,
+                standardError: "canonicalized: \(canonical.primaryCount) primaries, \(canonical.subkeyCount) subkeys\n"
+            )
+        } catch {
+            // Typed throws make this statically a KeyMaterialCanonicalizationError.
+            return Result(
+                exitCode: exitRefused,
+                standardOut: "",
+                standardError: "refuse: \(error.description)\n"
+            )
+        }
+    }
+
+    /// Counted nouns in operator-facing evidence stay grammatical at one as
+    /// well as at archive scale; the count itself remains the machine-significant
+    /// part of the line.
+    static func countedNoun(_ count: Int, singular: String, plural: String) -> String {
+        "\(count) \(count == 1 ? singular : plural)"
     }
 
     /// The one-line description of a refusal, written for the operator reading
