@@ -1,12 +1,14 @@
-// Configure — pure-logic portion of the OpenSSL Configure recipe:
+// Configure — the OpenSSL Configure recipe's decision tables:
 //   - target string + algorithm-disable flag list (constants).
 //   - path rewrites mapping `scripts/vendir-preserve.txt` entries
 //     (Sources-relative) back to upstream-relative paths for the make+copy
 //     step in `--regenerate`.
 //   - manifest parsing and the (upstream, sourcesPath) map derivation.
 //
-// Process orchestration (`./Configure`, `make`, file copy) lives in the
-// executable shell — see `Sources/VendirSync/Regenerate.swift`.
+// Process orchestration (`./Configure`, `make`, file copy) lives in
+// `Regeneration.swift` in this library. Not yet wired: the executable
+// still runs its legacy implementations in `PreSync.swift` /
+// `Regenerate.swift`; sequencing through this library is task T031.
 
 import Foundation
 
@@ -52,6 +54,20 @@ public enum Configure {
         "no-ec_nistp_64_gcc_128",
         "no-padlockeng",
         "no-afalgeng",
+    ]
+
+    /// The exact handwritten preserve-manifest entries that legitimately
+    /// have no upstream counterpart — the placeholders present so SwiftPM
+    /// never sees an empty target. Named exactly rather than by shape, so
+    /// any future handwritten file must be added here deliberately — an
+    /// unmappable entry outside this list is a refusal, never a silent
+    /// drop, because a misspelled generated-file entry would otherwise
+    /// stop being regenerated with no signal anywhere.
+    public static let handwrittenPreserveEntries: Set<String> = [
+        "Sources/libcrypto/include/Placeholder.h",
+        "Sources/libcrypto/src/Placeholder.c",
+        "Sources/libssl/include/Placeholder.h",
+        "Sources/libssl/src/Placeholder.c",
     ]
 
     /// Map a preserve-manifest entry (Sources-relative) → upstream-relative

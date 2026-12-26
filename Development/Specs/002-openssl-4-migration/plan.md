@@ -134,23 +134,39 @@ the pin's, and the tool's Configure flag
 set equals the pin's machine-readable flag set. Names do not bind objects,
 and neither do commit identities alone — the pipeline consumes the
 checkout's working tree, whose tracked edits change neither commit nor
-timestamp — so the pipeline's prefetch carries the closing assertion in
-three legs: it refuses to
-sync or generate unless the checkout it prepares resolves to the sidecar's
-recorded commit, unless that commit's own timestamp equals the sidecar's
-recorded epoch, and unless the working tree is clean at that commit —
-clean exactly, not approximately: no untracked and no ignored content,
-upstream's ignore rules covering the very generated paths the sync
-copies; no index flags hiding tracked edits from status; submodule
-state untouched; the check's flags spelled out because the cache's own
-configuration is part of the suspect state.
-Stale is not suspect: a cache at a different ref than the sidecar
-names is the routine adoption case and is replaced without refusing,
-while a cache already at the named ref failing any leg is suspect —
-never repaired, never trusted, the run refused and regeneration never
-invoked, the refusal naming its remedy — completing the chain from
+timestamp — so the pipeline carries no persistent cache for unexplained
+state to accumulate in: every run deletes the upstream cache path
+unconditionally before fetching, residue never inspected and harmless
+by construction, and clones the pinned tag shallow and fresh with user
+and system git configuration disabled and no template directory, the
+clone's home redirected at a private empty directory and the system
+attributes file disabled — attributes are not configuration, git
+reading per-user attribute files outside every configuration knob —
+because a maintainer's own git settings measured altering thousands of
+checkout bytes while every identity check still passed, a per-user
+attributes rule reproducing the rewrite even with configuration
+already isolated. On that fresh clone the
+prefetch refuses to
+sync or generate unless the checkout resolves to the sidecar's
+recorded commit and unless that commit's own timestamp equals the
+sidecar's
+recorded epoch, the working tree exact by construction rather than
+inspection — no host transformation reaching it, configuration and
+attribute files both neutralized, upstream carrying no content
+filters of its own, and its eleven gitlinks staying unpopulated —
+with inspection retained only as secondary tripwires honest about
+their blind spots (porcelain status empty including ignored entries,
+every index entry unflagged; blind to the host conversion by
+construction, and unable ever to inspect a hand-crafted cache in a
+flow that always clones fresh — what they convict is tampering
+between clone and inspection, and clone-time state git never
+produces), and the freshness
+bound into the API itself, verification and minting running in the
+same public entry as the deletion and the clone — completing the chain from
 the evaluated signature to the
-object reproduction consumes. The sidecar is inputs, never outputs —
+object reproduction consumes. A failed run leaves the clone in place
+for inspection, the next run's unconditional deletion making that
+safe. The sidecar is inputs, never outputs —
 written complete by hand at adoption, the pipeline's rewrite machinery
 removed, the wall-clock and bookkeeping fields it wrote abolished, and
 the local drift check they supported retired in favor of this gate, the
@@ -287,9 +303,14 @@ inventory, sequenced after the swap rather than entangled with it.
   the adoption-time cross-check bounds the exposure to a window the review
   of each adoption closes, and the residual is recorded in
   [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md).
-- Scheduled continuous integration can silently disable; the vendoring gate
-  runs on pull requests rather than a schedule, so its silence is the
-  absence of merges, not false confidence.
+- Scheduled continuous integration can silently disable. The vendoring gate
+  does not depend on it: reproduction runs on every selected pull request
+  and every push to main. The weekly run adds only early notice of drift in
+  upstream's build machinery, the runner image, or vendir, and exercises
+  the self-test's signature refusal cases. If it stops, that notice is
+  lost until the next adoption, where the update procedure dispatches the
+  self-test by hand before the bump is reviewed. A quiet week is never
+  read as evidence.
 
 ## Deferred work
 
@@ -351,11 +372,11 @@ specification, each bound to the exact scope its task records: the
 written into T033, with any pattern beyond them a fresh ask — and vendir's
 installation in continuous integration, scoped to downloading the release
 binary and verifying it against the recorded hash, with any other
-mechanism (a third-party action, a package repository) a fresh ask. Two
-more are deliberately undecided: T030's reconciliation of the pin's
-machine-readable flag set with the tool's — dead entry dropped from the
-pin, or flag added to the tool — decided when the gate's pull request is
-in hand, and the Configure-target change, whose own shape
+mechanism (a third-party action, a package repository) a fresh ask. The
+flag reconciliation T030 left open is decided: `no-afalgeng` joined the
+tool's operational Configure flag set, the pin's machine-readable list
+and the tool's agreeing exactly. One
+more is deliberately undecided: the Configure-target change, whose own shape
 is among the things T036's consumer-impact inventory decides with
 evidence, so it requires maintainer decision at the pull request, when
 that inventory is in hand. AI-jury review runs per the repository's

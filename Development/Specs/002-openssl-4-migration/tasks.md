@@ -35,8 +35,11 @@ execution order; numbers of retired tasks are never reused.
       strict `--status-fd` parsing with an exhaustive fail-closed token
       model, the valid-signature report matched against the pinned
       primary-key fingerprint in its final field, and the pin-versus-candidate
-      acceptance semantics of FR-007 — its only operation, its scope frozen
-      there by [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md).
+      acceptance semantics of FR-007 — its only operation at adoption,
+      the scope freeze [ADR 0005](../../ADRs/0005-vendoring-verification-architecture.md)
+      then carried, since narrowed by that record's own first correction
+      with the inspector and canonical-evidence surfaces landing as T041
+      and T042 below.
       Result: helper merged; real 4.1.1 evidence accepted for both tag and
       tarball, and refused under the committed predecessor-primary pin —
       proving the trust-anchor switch is required on any path.
@@ -134,16 +137,34 @@ and every merged artifact it builds on is already on `main`.
       live outside the vendored trees. Ordinary text diffs remain
       enabled (`diff=c` on representative C inputs; no `-diff`).
 - [ ] T031 The vendoring-gate continuous-integration workflow, on macOS and
-      Linux, running on pull requests whose diff touches the vendored
-      trees, the build manifest, `vendir.yml`, the pin or sidecar
-      metadata, the committed release key and anything else under
-      `Development/Vendoring/`, the preserve manifest
-      `scripts/vendir-preserve.txt`, the helper, the vendoring tool's own
-      sources, or the gate workflow itself, or the repository's
-      `.gitignore` — which defines what both cleanliness checks mean — a
-      pull request touching only exclusions must not escape it — and on
-      every push to `main`, the continuous re-verification the control
-      exists for, in authentication-before-execution order: install vendir
+      Linux, shaped as an always-running selector whose expensive
+      reproduction jobs are conditional but whose aggregate check never
+      skips: every pull request and every push to `main` runs a cheap
+      changed-file selection job, because a path-filtered workflow made
+      required later would stay "Pending" forever on unrelated diffs
+      while a conditional job inside an always-running workflow reports
+      success, and the macOS and Linux reproduction jobs run when the
+      selection matches the vendored trees, the build manifest,
+      `vendir.yml`, the pin or sidecar metadata, the committed release
+      key and anything else under `Development/Vendoring/`, the preserve
+      manifest `scripts/vendir-preserve.txt`, the helper, the vendoring
+      tool's own sources, the gate workflow itself, or the repository's
+      `.gitignore` — a pull request touching only exclusions must not
+      escape it — with the aggregate check initially advisory but
+      promotion-ready, one stable status the merge rules can later
+      require without redesigning the topology, since GitHub-only
+      orchestration is evidence fixtures cannot produce and its first
+      real runs are the measurement of whether it belongs in the
+      required set. The selection logic lives in the workflow's shell —
+      membership in a path list, nothing more — while every security
+      decision below lives in the vendoring tool's Swift, testable
+      locally and identical in continuous integration. On every push to
+      `main` the full reproduction runs regardless of selection, the
+      continuous re-verification the control exists for, and the same
+      workflow or its self-test sibling runs on a weekly schedule and
+      manual dispatch, because only real runs catch drift in upstream's
+      build machinery, the runner image, or vendir. In
+      authentication-before-execution order: install vendir
       pinned by the SHA-256 already recorded in the
       pin metadata — an ask-first item under the repository's `AGENTS.md`
       boundaries, maintainer-approved in this exact scope by the approval
@@ -182,13 +203,51 @@ and every merged artifact it builds on is already on `main`.
       equals the pin's, and the tool's Configure
       flag set equals the pin's machine-readable flag set — and the
       third leg of the algorithm-selection encoding asserted on every
-      run: the flag set's correspondence to `vendir.yml`'s copying
-      filters is checked mechanically per the mapping the
-      algorithm-selection guide records, because reproduction cannot
-      detect this desync, both sides of it reading the same
-      `vendir.yml` — a pull request loosening an exclusion and
-      committing the regenerated trees would otherwise pass green,
-      exactly the pull request this gate exists to catch. Every pin
+      run as a production dependency-closure oracle: the same
+      `configdata.pm` the real generation is about to use is queried
+      for the recursive source closure rooted at `libcrypto` and
+      `libssl` — the two roots load-bearing because upstream builds
+      the legacy provider as a loadable module whose files must stay
+      outside — through a small project-owned Perl serialization
+      embedded as a constant in the tool's own Swift and handed the
+      `configdata.pm` path as an argument, never interpolated into the
+      program text — because loading that file is not inert: Perl
+      processes its `use` statements at compile time wherever they sit,
+      so the load pulls upstream modules from the checkout, and the
+      file's own `use lib '.'` places the process working directory on
+      the module search path while it loads — which is why the
+      evaluation runs only after the pin match has authenticated the
+      tree, with the verified checkout as its working directory and
+      nothing else, while the closure walk and every verdict live in
+      the tool's tested Swift. The scan
+      covers the vendored compilable source files minus the package's own
+      compile exclusions, generated `.c` files included under their generated
+      paths because the closure names them there, and any vendored
+      file outside the closure is dead weight the copying filters
+      never should have admitted — the correspondence reproduction
+      cannot detect, both sides of it reading the same `vendir.yml`,
+      a pull request loosening an exclusion and committing the
+      regenerated trees passing green without it. Because the oracle
+      exists only after Configure has run, the ordering contract is
+      three refusal stages rather than a single pre-execution wall:
+      signature, pin, and sidecar refusals happen before any upstream
+      execution; the closure scan refuses after Configure and before
+      make, with nothing copied; reproduction refuses after make when
+      the tree differs. The closure is target-independent while
+      `no-asm` stays in the flag set — measured identical across five
+      upstream targets — so the macOS and Linux jobs scan the same
+      set. At the 3.6.2 pin the scan carries exact pins in both
+      directions, each keyed by upstream-relative path: the debt
+      ledger — ten entries, the positive set must equal the ledger
+      exactly, an added positive or a stale entry each failing — and
+      the intentional-omissions pin — eleven entries, the closure
+      members the copying filters deliberately never admit, whose set
+      must match exactly so a pull request loosening a `vendir.yml`
+      exclusion for a file upstream already compiles fails the gate
+      rather than reproducing green. The ledger mechanism itself is
+      removed in the swap, whose exclusions make all ten removals
+      plain, so the exception list cannot accrete silently or outlive
+      the debt it names. Every pin
       value the gate interpolates into shell is shape-validated before
       use and passed as a quoted argument, never eval'd — the
       consumption contract the retired strict parsers once carried,
@@ -198,7 +257,44 @@ and every merged artifact it builds on is already on `main`.
       `git status --porcelain` is empty afterward, with no unexpected
       file — untracked or ignored — appearing beneath the vendored
       roots: the scoped check, not a repository-wide `--ignored`
-      emptiness the build directory and the cache would never pass. The same task makes
+      emptiness the build directory and the cache would never pass.
+      Regeneration itself is time-invariant, which upstream's tools
+      are not: 4.x generates its error tables through `util/mkerr.pl`,
+      which writes the wall-clock year into 107 generated files'
+      copyright lines — 108 counting the `obj_dat.h` generator that
+      reaches the clock through git-less fallback — with no reference
+      to `SOURCE_DATE_EPOCH`, so reproduction of any pin would fail
+      the first January after its adoption year, forever. The copy
+      step therefore clamps to the pin epoch's UTC year every year a
+      copyright line carries adjacent to the marker — range
+      end-years, but range start-years and bare years alike, because
+      the invariant is about years rather than range shapes: no
+      generated output can legitimately carry any copyright year later
+      than the release that produced it, upstream being unable to ship
+      static text from the future. The adjacency is deliberate, not
+      incidental: anchoring to the marker is what keeps a copyright
+      line's other numeric content — RFC numbers, word sizes, hex
+      constants — from rewriting, the measured instance being `RFC
+      8446-8447` clamping to `RFC 2026-2026` under the unanchored
+      pattern, and the cost is exotic shapes no generator in scope
+      emits: years later in the line, behind holder names, or in
+      comma-lists.
+      The clamp is a byte-for-byte no-op against the existing trees
+      because both pins carry a 2026 epoch in a 2026 generation —
+      the first deliberate transformation of generated content, named
+      as such, converting the output into what upstream's generator
+      would have emitted at the pin date rather than on the
+      generation day. The clamp alone cannot raise a year a generator
+      derived too low, which is what the constructed environment's
+      `OSSL_COPYRIGHT_YEAR` closes upstream of it; and because the
+      clamp repairs only copyright lines, a future generator writing
+      a date in any other form would pass it silently — so the
+      adoption-time evidence includes one regeneration under a
+      clock shifted a year forward, requiring a byte-identical tree,
+      the shifting shim living in the test path only and never in
+      production generation. The upstream report for `mkerr.pl`'s
+      clock dependence is filed as a complement, not a dependency.
+      The same task makes
       the sidecar inputs rather than outputs, ending the self-certifying
       overwrite measured in [research.md](./research.md) §5: the
       pipeline's rewrite machinery is removed, and with it the
@@ -207,59 +303,115 @@ and every merged artifact it builds on is already on `main`.
       the regeneration bookkeeping hash, the local drift check retiring
       with that hash because the byte-for-byte gate is the strictly
       stronger control replacing it. In place of the rewrite, the
-      prefetch verifies what the adoption wrote, refusing before any
-      sync or generation step unless the checkout it prepares resolves
-      to the sidecar's recorded commit SHA — names do not bind objects —
-      unless that commit's own committer timestamp equals the sidecar's
-      recorded epoch, the hand-written field generation consumes, which
-      only this comparison protects against a mistyped adoption: a wrong
-      epoch would otherwise reproduce green everywhere, wrong in the
-      same way on every host — and unless the checkout's working tree
-      is clean at that commit, where clean is exact rather than
-      approximate: `git status --porcelain --untracked-files=all
-      --ignored` empty, the flags spelled out because the cache's own
-      configuration is part of the suspect state and cannot be trusted
-      to apply them — upstream's ignore rules covering exactly the
-      generated paths the sync copies, so a planted payload at a
-      non-manifest ignored path would pass an ordinary clean status
-      into the vendored tree — every `git ls-files -v` line beginning
-      with `H`, because `--skip-worktree` and `--assume-unchanged`
-      hide tracked edits from status and diff alike, and the submodule
-      state untouched, the prefetch never recursing, upstream's
-      gitlinks empty — because the pipeline
-      consumes the working tree rather than the commit object: a tracked
-      edit to a generation script changes neither the commit nor its
-      timestamp, and regeneration's own `git clean` never touches
-      tracked content, so neither of the first two legs nor the existing
-      cleaning covers edited bytes the sync copies and generation
-      executes. The prefetch distinguishes stale from suspect: a cache
-      checked out at a different ref than the sidecar names is the
-      routine adoption case — replaced, deleted and fetched fresh as
-      today's prefetch already does — because a refusal that fires on
-      every scheduled adoption teaches delete-and-rerun as a reflex,
-      the opposite of loudness. A cache already at the named ref that
-      fails any leg is suspect: never repaired in place, never trusted —
-      the run refuses before any sync or generation step, regeneration
-      never invoked, the refusal naming its remedy — delete the cache
-      directory and re-run — so every state the pipeline cannot explain
-      reaches human eyes exactly once. Regeneration's failure paths run
-      the same cache cleanup as the success path — today a Configure
-      failure exits before the final clean — so a routine failed run
-      leaves the cache clean at the verified commit rather than
-      tripping the refusal on the next attempt. The chain thereby closes from the
+      prefetch verifies what the adoption wrote against a checkout it
+      prepares fresh on every run, because the pipeline carries no
+      persistent cache for unexplained state to accumulate in: the
+      upstream cache path is deleted unconditionally before every
+      fetch — the residue of a crashed run never inspected, never
+      trusted, harmless by construction, and no failure-path cleanup
+      existing — and the pinned tag is cloned shallow with user and
+      system git configuration disabled and no template directory,
+      the clone's home redirected at a private empty directory and the
+      system attributes file disabled — attributes are not
+      configuration, git reading per-user attribute files outside
+      every configuration knob —
+      because a maintainer's own git settings change checkout bytes
+      without touching any object — `core.autocrlf` measured altering
+      5,962 files between two clones of the same tag while the commit,
+      the signature, and the epoch all still matched, and a per-user
+      attributes rule measured reproducing the same rewrite with
+      configuration already isolated, a host leak no
+      cleanliness inspection would have caught since the converted
+      clone reports clean. On that fresh clone, and refusing before
+      any sync or generation step, the prefetch asserts the checkout
+      resolves to the sidecar's recorded commit SHA — names do not
+      bind objects — and that the commit's own committer timestamp
+      equals the sidecar's recorded epoch, the hand-written field
+      generation consumes, which only this comparison protects against
+      a mistyped adoption: a wrong epoch would otherwise reproduce
+      green everywhere, wrong in the same way on every host. The
+      working tree is exact by construction rather than by inspection:
+      no host transformation can reach it, configuration and attribute
+      files both neutralized at the clone; upstream's own attributes
+      carry no content filters, and its
+      gitlinks — eleven at both pins — stay unpopulated because the
+      prefetch never recurses, their content outside the pin's
+      binding entirely. Inspection is retained only as secondary
+      tripwires — porcelain status empty including ignored entries,
+      every index entry unflagged — honest about the blind spots
+      construction alone closes, and freshness is bound in the API:
+      one public entry owns deletion, clone, verification, and
+      minting, so no caller composes the legs against a cache the
+      pipeline did not just make. A failed run leaves the clone in place for
+      the maintainer to inspect, the next run's unconditional
+      deletion making that convenience safe — the debugging residue
+      a persistent cache once provided, without the verification
+      machinery persistence cost. The chain thereby closes from the
       evaluated signature through the pin and the sidecar to the object
       regeneration executes — authentication first
       because regeneration executes upstream's build machinery and
       unverified input never reaches it. The same task moves the
-      environment scrub inside the tool: generation subprocesses always
-      spawn with the explicit-allowlist environment — `PATH`, `HOME`,
-      `TMPDIR`, and the toolchain's own requirements, never a blocklist
-      of generation-affecting names upstream's Configure can always
-      outgrow — printing one line naming each variable the scrub drops,
-      recognition-free: the allowlist names what survives, so what is
-      dropped is known by subtraction and never by a list of
-      generation-affecting names, which would itself be the forbidden
-      blocklist — so the ignoring is visible and a maintainer's shell can
+      environment scrub inside the tool: the pipeline's own git and
+      vendir invocations spawn under constructed environments of their
+      own rather than inheriting the caller's — git's built from
+      nothing plus fixed values and a redirected empty home, `PATH`
+      fixed, host configuration and attribute files neutralized, the
+      one inherited value `TMPDIR` because scratch placement is a host
+      fact rather than a git input, and repository-local configuration
+      — content the cache itself controls, which no environment
+      construction can reach — held outside the trust boundary in
+      two layers matched to what each mechanism can cover:
+      command-scope overrides on every inspection invocation for the
+      execution surfaces whose keys are fixed names (`core.fsmonitor`,
+      `core.hooksPath`), because `-c` outranks repository config; and
+      for the surface `-c` structurally cannot cover — filter keys
+      indexed by attacker-chosen driver names, which both execute
+      inside `git status` and decide what its comparison sees — a
+      refusal leg ahead of every git invocation including the identity
+      lookup, because even `rev-parse` loads the repository
+      configuration it answers from (include directives resolve at
+      load time, and a missing object in a promisor-configured clone
+      sends git to the network, where transport helpers execute —
+      `GIT_NO_LAZY_FETCH` fixed in the environment as the belt to that
+      suspenders). The leg asks git nothing: it parses the bytes
+      itself, strictly rather than approximately — a stricter grammar
+      than git's own, because every divergence between two
+      interpretations is a smuggling lane — refusing carriage returns
+      outright, keys riding on section-header lines, every key a fresh
+      clone never writes including any remote but `origin`, and
+      sweeping `.git`'s top-level entries with lstat semantics against
+      the exact measured set a `--template=` clone writes, so
+      `commondir` redirection, `config.worktree`, an `info` directory
+      arming attributes, and a symlinked `.git` all convict as the
+      shapes clone never produces — but
+      the generation subprocesses — Configure, make, and the closure
+      dump's Perl — spawn with a constructed minimal environment
+      inheriting nothing, never a blocklist of generation-affecting
+      names upstream's Configure can always outgrow: `PATH` fixed to
+      `/usr/bin:/bin` — measured sufficient for the complete generated
+      set of both pins on macOS, and strict enough that runner-image
+      reordering cannot silently substitute a different Perl or make —
+      `LC_ALL=C` and `TZ=UTC0` fixed, `SOURCE_DATE_EPOCH` fixed to the
+      sidecar's recorded epoch, and `OSSL_COPYRIGHT_YEAR` fixed to that
+      epoch's UTC year — upstream's own hook, measured a zero-change
+      no-op against the spike tree, binding the six generators that
+      read `OpenSSL::copyright` against clone-depth and git-availability
+      accidents — with `HOME` and `TMPDIR` absent, no measured need
+      existing on either version, and any future measured requirement
+      added as a controlled value rather than an inherited one.
+      `OPENSSL_LOCAL_CONFIG_DIR` is never set: the project-owned target
+      arrives through Configure's `--config=` argument, so no reader
+      ever judges when the variable that loads additional Perl may be
+      present. The macOS compiler shim's selected developer directory
+      remains a host input the scrub does not remove — measured not to
+      affect output here — and the policy names it outside the
+      boundary rather than implying the toolchain is pinned. The scrub
+      prints one line per inherited variable dropped and names the
+      constructed replacements as replacements, recognition-free:
+      what is dropped is known by subtraction from what the child
+      receives, never by a list of generation-affecting names, which
+      would itself be the forbidden blocklist — so the ignoring is
+      visible and a maintainer's shell can
       no longer leak compiler facts into committed output the way
       [research.md](./research.md) §5 measures it leaking today; and the
       gate carries no second allowlist — two lists can drift apart, and
@@ -270,33 +422,63 @@ and every merged artifact it builds on is already on `main`.
       3.6.2 pin is itself evidence: scrubbed generation reproducing the
       committed tree byte-for-byte proves the scrub changes no committed
       byte.
-      Proven with negative-path demonstrations, one induced failure per
-      check class — a bad or wrong-key tag signature, a tag-object or
-      commit SHA mismatch, a sidecar ref, commit, or epoch mismatch, a
-      tracked edit inside the prefetch cache's working tree, an
-      untracked file planted there, an ignored file planted at a
-      non-manifest ignored path — not a generated one, generated paths
-      being restore-covered — a tracked edit hidden behind
-      `--skip-worktree`, a Configure
-      flag-set mismatch, an exclusion loosened in `vendir.yml` with the
-      trees regenerated to match — reproduction green on both sides of
-      it, the correspondence assertion alone refusing — and a vendir binary-hash mismatch — each
-      asserting the run fails and regeneration is never invoked; plus
-      the one failure class detectable only by regenerating — an induced
-      tamper of a generated file — asserting instead that regeneration
-      runs and the tree comparison refuses the run afterward, the split
-      the tamper experiment in [research.md](./research.md) §5 measured.
-      Two further demonstrations bound the split rather than exercise a
-      failure: a cache checked out at a stale ref is replaced and the
-      run proceeds — the routine adoption case must not refuse — and
-      the mode branch itself is exercised in both directions —
-      expired-signer evidence pin mode accepts refused under candidate
-      mode when the diff moves the pinned authorization values or the
-      key bytes, while a metadata-only pin diff against the same
-      evidence still evaluates in pin mode, the positive control the
-      first green run depends on — proving the strictness actually reaches
-      the run that needs it.
-      `.github/workflows/vendoring-gate.yml`, `Sources/VendirSync/`,
+      Proven as layered permanent evidence rather than a one-time
+      transcript, because a security control that cannot regress is
+      the only kind worth building. The first layer is ordinary Swift
+      unit tests for the decision tables — pin, sidecar, and flag
+      equality, shape validation, mode selection, closure-ledger exact
+      equality, and environment construction — in the repository's
+      normal test path, never a separate ignorable lane. The second is
+      hermetic fixture-backed integration tests executing the real
+      gate orchestration against temporary git repositories, fixture
+      metadata, and instrumented miniature upstream trees — which the
+      current target layout makes impossible, because the
+      orchestration lives in the executable while the test target
+      reaches only the library: this task moves prefetch, stage
+      ordering, and generation into `VendirSyncLib` with `main.swift`
+      a thin entry point, so the code under test is the code the gate
+      runs, not a helper beside it. The fixture seam is the
+      repository root taken as a parameter with the fixture's own
+      sidecar naming a `file://` upstream — never a skip-verification
+      switch, the control path staying intact end to end. A fixture
+      `Configure` and `configdata.pm` prove the gate stops at the
+      right stage; they do not prove the closure dump reads a real
+      one, which the ordinary green gate run covers. These tests
+      assert the ordering contract's three refusal stages directly —
+      before any upstream execution, signature, pin, and sidecar
+      refusals mean Configure never started; after Configure and
+      before make, a closure violation means make never started and
+      nothing was copied; after make, reproduction refusal means the
+      tree differs — covering a bad or wrong-key tag signature, a
+      tag-object or commit SHA mismatch, sidecar ref, commit, and
+      epoch mismatches, a Configure flag-set mismatch, an exclusion
+      loosened in `vendir.yml` with the trees regenerated to match —
+      reproduction green on both sides of it, the closure assertion
+      alone refusing — a vendir binary-hash mismatch, and a hostile
+      maintainer git configuration the isolated clone must ignore.
+      The third layer is real-pipeline controls in CI, running on the
+      weekly schedule and whenever the gate machinery changes, because
+      only real runs catch drift in upstream's build machinery, the
+      runner image, or vendir: an induced tamper of a generated file,
+      asserting regeneration runs and the tree comparison refuses —
+      the split the tamper experiment in [research.md](./research.md)
+      §5 measured — and the two cases that make the runner's gpg a
+      tested control rather than a trusted one, neither requiring any
+      private key material: the real pinned tag verified against a
+      keyring lacking the signer, which must refuse, and the real tag
+      object with one byte changed verified against the correct
+      keyring, which must refuse. The mode branch is exercised in both
+      directions — expired-signer evidence pin mode accepts refused
+      under candidate mode when the diff moves the pinned
+      authorization values or the key bytes, while a metadata-only
+      pin diff against the same evidence still evaluates in pin mode,
+      the positive control the first green run depends on — and the
+      GitHub-only topology, the selector, the aggregate check, and the
+      permissions, is validated by static review plus first-real-run
+      evidence, never claimed as fixture-tested.
+      `.github/workflows/vendoring-gate.yml` plus its self-test
+      sibling carrying the real-pipeline negative controls,
+      `Sources/VendirSync/`,
       `Sources/VendirSyncLib/`, `Tests/VendirSyncLibTests/` — the
       drift-check and bookkeeping retirement reaches the tool's own
       test suite, which exercises both — `vendir.yml`, whose head
@@ -305,7 +487,21 @@ and every merged artifact it builds on is already on `main`.
       commands describe the drift check and the pre-guide procedure:
       all three become false the moment the tool changes merge, so they
       correct in this pull request rather than the later documentation
-      sweep. The content-free `vendir.lock.yml` — vendir's own
+      sweep. Every workflow run logs the tool versions attribution
+      needs — gpg, git, Perl, make, vendir, and Swift versions, the
+      hosted runner's image version, and the resolved digest of the
+      container image — so "the toolchain moved" is a read rather
+      than a bisection, without the manual bumps version pinning
+      would cost. The six floating `actions/checkout@v6` uses across
+      `apple-builds.yml` and `docker-builds.yml` are pinned to the
+      same commit the two pinned uses already record, unifying the
+      repository on one action-pinning convention in the pull request
+      meant to establish it, with the lockfile question deferred under
+      a written revisit trigger: adopt `.github/workflows/actions.lock`
+      when a second action or any composite action enters the
+      dependency surface, or when the tool reaches 1.0 — Dependabot
+      for action updates remaining a separate decision. The
+      content-free `vendir.lock.yml` — vendir's own
       bookkeeping, regenerated on every sync, already gitignored yet
       still tracked — leaves the index with `git rm --cached` in this
       same pull request, the hygiene the retired FR-009 once carried;
@@ -470,7 +666,12 @@ and every merged artifact it builds on is already on `main`.
       prints one line naming each variable dropped, so a
       maintainer who sees the notice knows what it means and has nothing
       to prepare; and the regeneration finishing in a clean
-      working tree, with the procedure's honesty boundaries stated: the
+      working tree, plus the manual dispatch of the self-test workflow
+      before the bump is reviewed — the weekly schedule being
+      detection-only rather than load-bearing, so each adoption
+      guarantees the signature-refusal cases a real run even if the
+      schedule has silently stopped —
+      with the procedure's honesty boundaries stated: the
       validation build is a proxy, machine checks never substitute for
       review. The migration pull request executes this procedure in T035,
       so the guide precedes it. (FR-007, FR-008, FR-009, FR-011, FR-012)
@@ -714,12 +915,13 @@ SC-004 — plus the constitution's security-review window and the
       covering the module-loading outcome, and the documented outcome
       landing in release
       notes rather than surprising consumers. The correction reaches the
-      generated tree mechanically, not by implication: the tool points
-      upstream's Configure at the project-owned target through
-      `OPENSSL_LOCAL_CONFIG_DIR` — upstream's own extension mechanism,
-      passed deliberately in the scrubbed environment the tool
-      constructs rather than inherited, the controlled use of the exact
-      variable the scrub exists to control — `swift run VendirSync
+      generated tree mechanically, not by implication: the tool passes
+      upstream's Configure the project-owned target through the
+      `--config=` argument — `OPENSSL_LOCAL_CONFIG_DIR` never set, the
+      variable that
+      loads additional Perl absent from the constructed environment
+      rather than admitted as the controlled exception, matching the gate
+      task's consumption contract — `swift run VendirSync
       --regenerate` runs with the corrected target, and the regenerated
       artifacts are committed as the corrected tree FR-004 requires,
       without which the task could complete having changed inputs while

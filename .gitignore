@@ -30,7 +30,8 @@ playground.xcworkspace
 #
 # Xcode automatically generates this directory with a .xcworkspacedata file and xcuserdata
 # hence it is not needed unless you have added a package configuration file to your project
-# .swiftpm
+# (this project carries none — local IDE state only).
+.swiftpm/
 
 .build/
 
@@ -73,7 +74,8 @@ fastlane/test_output
 
 # Credential-hygiene — shapes that carry tokens and key material, never meant
 # to be stageable here. The staged diff is what `jury` sends to external
-# model providers — the .jury/secret-patterns grep is opt-in, this block is
+# model providers — the .jury/secret-patterns grep is the mandatory pre-send
+# scan AGENTS.md requires, and this block is
 # the always-on guard between a stray secrets file and the panel (mirrors
 # swift-secp256k1 / swift-bitcoinkernel).
 # Carve-out: this library's own roadmap needs committable certificate/key

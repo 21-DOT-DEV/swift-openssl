@@ -154,29 +154,70 @@ no parallel hash snapshot file is maintained.
 
 ## Architecture
 
-Library + thin executable shell:
+Eventual shape — library plus thin executable shell. **Not yet wired**:
+at this commit the executable still runs its own legacy orchestration
+(`PreSync.swift` clone/fetch, `Regenerate.swift` Configure/make), and
+none of the verified pipeline's entry points — `VerifiedCheckout.prepare`,
+`Prefetch`, `PinMatch`, `Regeneration`, `ClosureScan` — is sequenced
+into it. The executable does already consume the library's older
+decision tables (`UpstreamConfig`, `Configure`'s manifest parsing and
+path rewrites). Wiring the verified pipeline in, thinning `main.swift`
+to the entry point, and retiring the legacy orchestration all belong
+to task T031. Until then the pipeline is exercised only by its tests.
 
 ```
 Sources/
-├── VendirSyncLib/                ← pure logic, unit-testable
-│   ├── UpstreamConfig.swift      ← Codable schema + driftState
-│   └── Configure.swift           ← target, flags, path rewrites, manifest parsing
+├── VendirSyncLib/                ← testable implementation incl. the subprocess boundary
+│   ├── UpstreamConfig.swift      ← Codable schema + driftState (legacy flow)
+│   ├── Sidecar.swift             ← the migration's four-value handwritten pin record schema
+│   ├── UpstreamPin.swift         ← adoption-record schema + interpolation shape validation
+│   ├── ProcessRunner.swift       ← the single subprocess boundary
+│   ├── GitIsolation.swift        ← the constructed environment every pipeline git invocation runs under
+│   ├── Prefetch.swift            ← allowlist-guarded deletion, isolated clone, cleanliness tripwires
+│   ├── PinMatch.swift            ← pin, sidecar, and fetched-object agreement; mints VerifiedCheckout
+│   ├── Configure.swift           ← target, flags, path rewrites, manifest parsing
+│   ├── ClosureScan.swift         ← the two-direction closure correspondence scan + exact pins
+│   ├── UnifiedInfoWalk.swift     ← the pure-Swift walk over upstream's build graph
+│   ├── Regeneration.swift        ← Configure/make/copy orchestration under the ordering contract
+│   ├── GenerationEnvironment.swift ← the constructed minimal generation environment
+│   └── CopyrightClamp.swift      ← generated-file copyright year clamp
 └── VendirSync/                   ← executable shell, process orchestration
     ├── main.swift                ← entry point, helpers, argument parsing
     ├── PreSync.swift             ← git clone/fetch/timestamp capture
     └── Regenerate.swift          ← Configure + make orchestration
 ```
 
-Pure logic lives in `VendirSyncLib` so it can be exercised by unit tests
-without mocking out `Process`. Tests in
+The library is exercised by unit tests with no executable involvement —
+fixture repositories and instrumented trees substitute through the
+filesystem, and the production control path carries no skip-verification
+switch: the pin-match suites reach the cache only through the real
+clone-and-verify door. The regeneration suites do mint the
+`VerifiedCheckout` token directly — through its module-internal
+initializer, the seam the type reserves for exactly this — because they
+test the ordering contract around instrumented trees that are
+deliberately not git clones; what no test does is flip production code
+past a verification leg. Tests in
 [`Tests/VendirSyncLibTests/`](../../Tests/VendirSyncLibTests/) cover:
 
 - `UpstreamConfig` decode/round-trip and all four `driftState` cases.
-- `Configure.upstreamPath` for each prefix-rewrite rule.
-- `Configure.parsePreserveManifest` against synthetic + the real
-  production manifest.
-- `Configure.generatedFileMap` produces the expected ~100 entries.
-- `Configure.flags` hygiene (no duplicates, `no-*` convention).
+- `Configure` — `upstreamPath` prefix rewrites, manifest parsing against
+  synthetic and the real production manifest, flag hygiene.
+- `ProcessRunner` — capture, failure mapping, the non-UTF-8 taxonomy.
+- `GitIsolation` — the constructed environment's exact key set.
+- `Prefetch` — the deletion guard's canonicalization and refusals, the
+  clone-and-verify integration path against fixture repositories.
+- `PinMatch` — shape validation and agreement tables; object
+  verification against fixture clones through the real prefetch.
+- `GenerationEnvironment` — construction, scrub reporting, epoch
+  arithmetic.
+- `CopyrightClamp` — end-years, start-years, bare years, inverted
+  ranges, and the non-copyright numerics that must pass untouched.
+- `UnifiedInfoWalk` — the build-graph walk against instrumented
+  `configdata.pm` miniatures.
+- `ClosureScan` — inventory, keying, ledger arithmetic, and the
+  exclusion computation against fixture trees.
+- `Regeneration` — the full ordering contract end to end: both pin
+  directions, stage-ordered refusals, the clamp applied in the copy.
 
 ## Troubleshooting
 

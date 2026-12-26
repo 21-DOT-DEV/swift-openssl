@@ -112,8 +112,13 @@ extension Target {
     ///
     /// `VendirSync` orchestrates the upstream prefetch + `vendir sync` + preserved-file
     /// restore that replaces the legacy subtree workflow. `VendirSyncLib` holds the
-    /// pure-logic portion (Codable schema, path rewrites, manifest parsing) so it's
-    /// unit-testable without invoking external processes. Excluded at tagged releases
+    /// hardened pipeline's testable implementation — the Codable schema, path rewrites,
+    /// and manifest parsing decision tables plus its single subprocess boundary
+    /// (ProcessRunner) and the prefetch, pin-match, scan, and regeneration logic
+    /// built on it — so every failure path is exercised without the executable.
+    /// The executable does not sequence through the library yet (wiring is
+    /// task T031); it still runs its own legacy prefetch/regenerate paths.
+    /// Excluded at tagged releases
     /// so consumers aren't forced to compile any of it.
     static var developmentTargets: [Target] {
         guard Context.gitInformation?.currentTag == nil else { return [] }
@@ -121,7 +126,8 @@ extension Target {
             .target(name: "VendirSyncLib"),
             .executableTarget(
                 name: "VendirSync",
-                dependencies: ["VendirSyncLib"]
+                dependencies: ["VendirSyncLib"],
+                exclude: ["README.md"]
             ),
             .testTarget(
                 name: "VendirSyncLibTests",

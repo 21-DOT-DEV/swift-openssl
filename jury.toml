@@ -7,9 +7,10 @@
 # the argv, so extra_args pass through untouched (an unlabeled-vendor seat
 # would get agy's --sandbox mangling).
 # Reference: https://ai-jury.dev + docs/configuration.md in that repo.
-# Untracked by maintainer call: this file and .jury/ stay uncommitted but
-# stageable (mirrors swift-secp256k1 / swift-bitcoinkernel; websites commits
-# its copy instead).
+# Committed by maintainer call: the panel's seats, diff exclusions and
+# redaction-off setting are reviewable here because changes to them show in
+# a diff. The seat commands (xcode-claude, devin-stdin) are local helpers a
+# clone must supply; without them the review cannot run.
 
 [jury]
 rounds = 2            # ceiling; auto_depth shrinks this on small diffs

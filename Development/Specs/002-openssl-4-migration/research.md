@@ -399,10 +399,14 @@ decision:
   it names. The scrub therefore lives inside the tool rather than in any
   procedure step a maintainer can forget: the tool passes its inherited
   environment through today, and the gate task teaches generation to
-  spawn with an explicit allowlist — `PATH`, `HOME`, `TMPDIR`, and the
-  toolchain's own requirements, never a blocklist of variable names,
+  spawn with a constructed fixed environment inheriting nothing —
+  `PATH` fixed to `/usr/bin:/bin`, `LC_ALL=C`, `TZ=UTC0`,
+  `SOURCE_DATE_EPOCH` and `OSSL_COPYRIGHT_YEAR` derived from the
+  sidecar's epoch, `HOME` and `TMPDIR` absent — never a blocklist of
+  variable names,
   which upstream's Configure can always outgrow — printing one line per
-  variable dropped, recognition-free: the allowlist names what survives,
+  variable dropped, recognition-free: the construction names what the
+  child receives,
   so what is dropped is known by subtraction and never by a list of
   generation-affecting names, which would itself be the forbidden
   blocklist — so the ignoring is visible
@@ -448,60 +452,57 @@ decision:
   tree's bytes, and regeneration executes its scripts — and a tracked
   edit to `Configure` or a build rule changes neither the commit nor
   its timestamp, while regeneration's own `git clean -fdx` removes
-  untracked and ignored files but never tracked content, so an edited cache would pass a commit-only assertion
-  with poisoned content intact. The refusal's third leg is therefore
-  the working tree itself: `git status` empty at the verified commit.
-  What a failed leg costs is the design's deliberate split between
-  stale and suspect. A cache checked out at a different ref than the
-  sidecar names is the routine adoption case — every version bump
-  produces exactly one — and the prefetch replaces it as it does
-  today, deleted and re-fetched without ceremony, because a refusal
-  that fires on schedule teaches delete-and-rerun as a reflex, the
-  opposite of what a refusal is for. A cache already at the named ref
-  that fails any leg is a state the pipeline cannot explain, and
-  unexplained state is exactly what verification machinery exists to
-  surface: the run refuses, regeneration never starts, and the refusal
-  names its remedy — delete the cache directory and re-run — so the
-  human sees the state once and decides, its destruction happening by
-  human hand rather than silently before anyone can ask why the cache
-  was wrong. Never repaired in place: repair would mean trusting the
-  bytes that just failed verification in order to correct themselves.
-  Two measurements bound the cost. The re-clone the remedy pays is the
-  exact-tag shallow clone measured at ten seconds in §9 — cheap, but
-  not free — which is why regeneration's failure paths must run the
-  same cache cleanup as the success path: today a Configure failure
-  exits before the final clean (`Sources/VendirSync/Regenerate.swift`),
-  so without failure-path cleanup every failed attempt during the swap
-  work would dirty the cache and trip the refusal on the next run — a
-  routinely firing refusal teaching its own bypass again. And the
-  design's hidden precondition is verified on the spike's 4.1.1 cache:
-  after a full successful generation, `git status --porcelain` and
-  `git diff HEAD` are both empty — generation rewrites no tracked
-  upstream file, so a successful run leaves the cache passing all
-  three legs and the refusal cannot fire on the pipeline's own output.
-  The third leg's definition of clean is itself attack surface, and
-  each refinement below is measured rather than hypothetical. An
-  ordinary `git status` omits ignored files — and upstream's ignore
-  rules cover exactly the generated paths the sync copies:
-  `/include/openssl/*.h` as generated templates, `/crypto/buildinf.h`,
-  `/include/crypto/*_conf.h` and more enumerate the upstream
-  `.gitignore`, while vendir copies working-tree bytes without asking
-  git what is tracked — so a payload planted at a non-manifest ignored
-  path would copy into the vendored tree behind a clean ordinary
-  status, the preserve manifest covering only the paths it names.
-  Hence the leg spells its flags out — `--untracked-files=all
-  --ignored` — because the cache's own configuration is part of the
-  suspect state and cannot be trusted to apply them. The second gap
-  is quieter still: `git update-index --skip-worktree` hides a tracked
-  edit from status and diff alike — reproduced locally, an edited file
-  invisible in both — so the leg additionally requires every
-  `git ls-files -v` line to begin with `H`. And upstream's eleven
-  submodule gitlinks fall outside the pin's binding entirely: the
-  prefetch never recurses, and the submodule state is part of what the
-  leg inspects. The strengthened leg was re-measured against the
-  spike's post-generation 4.1.1 cache: zero entries under the strict
-  status, every index line `H` — the pipeline's own output passes the
-  check that must never fire on it.
+  untracked and ignored files but never tracked content, so an edited
+  cache would pass a commit-only assertion with poisoned content
+  intact. Inspection-based cleanliness was designed against exactly
+  this class — strict status flags, index-flag checks, submodule
+  state — and each refinement below remains measured rather than
+  hypothetical. An ordinary `git status` omits ignored files, and
+  upstream's ignore rules cover exactly the generated paths the sync
+  copies, so a payload planted at a non-manifest ignored path copies
+  into the vendored tree behind a clean ordinary status; and
+  `git update-index --skip-worktree` hides a tracked edit from status
+  and diff alike — reproduced locally, an edited file invisible in
+  both. Then the inspection design collapsed under a measurement it
+  had not anticipated: the maintainer's own git configuration changes
+  checkout bytes without touching any object or tripping any leg.
+  Two clones of the 4.1.1 tag, one plain and one with
+  `core.autocrlf=true`, differ in 5,962 files — `Configure` itself
+  gaining 3,965 carriage returns — while the converted clone's status
+  reports clean and the commit, the tag signature, and the epoch all
+  still match. Line-ending conversion comes from the host's
+  configuration, not the repository: upstream's `.gitattributes`
+  carries binary markers and export rules but no content filters. No
+  inspection of the checkout can see a transformation its own host
+  authored, so the pipeline instead removes both halves of the
+  problem. It carries no persistent cache for state to accumulate in
+  — every run deletes the upstream cache path unconditionally before
+  fetching, residue of a crashed run never inspected and harmless by
+  construction, the failed run's clone left in place for the
+  maintainer to inspect and removed by the next run — and it clones
+  with user and system git configuration disabled and no template
+  directory, the clone's home redirected at a private empty directory
+  and the system attributes file disabled — attributes are not
+  configuration, git reading per-user attribute files outside every
+  configuration knob, a host `* text eol=crlf` rule measured rewriting
+  checkout bytes while configuration isolation already held — so host
+  settings cannot reach the checkout at all. The
+  shallow exact-tag clone carries everything authentication needs —
+  measured against the real upstream at eight seconds, the annotated
+  tag object present and peeling to exactly the sidecar's recorded
+  commit — and the working tree it materializes is byte-exact by
+  construction, upstream's eleven submodule gitlinks (at both pins)
+  staying unpopulated because the prefetch never recurses. The cost
+  accounting decided the design: the 57.8-second reproduction
+  measurement started cold, so the clone is already inside every
+  CI-shaped run and persistence only ever accelerates warm local
+  reruns — a local-only code path the enforcement environment never
+  exercises — while the attack demonstrations the persistent design
+  required existed only because cross-run state existed. What the
+  pipeline gives up is honest: every local run needs the network,
+  including the routine idempotent sync, and an upstream outage
+  blocks local regeneration where a persistent cache would not — no
+  requirement covers offline operation, and the update guide says so.
   The addition inverts the sidecar's relationship
   to the pipeline entirely: written complete by hand at adoption — ref,
   commit, epoch — it becomes inputs the pipeline verifies and never
@@ -515,11 +516,15 @@ decision:
   the commit is pinned, but the sidecar's epoch is hand-written, and a
   mistyped epoch would otherwise flow into `buildinf.h` reproducing
   green — wrong in the same way on every host, invisible to the gate.
-- The deletion differential has to preserve the cache's chain of custody
-  rather than carve an exception into the refusal just measured. The first
-  28.7-second measurement deleted files in the real cache and re-ran the
-  whole pipeline only because today's prefetch does not yet check for a
-  dirty cache; it proves the 4.1.1 property, not the final mechanism. The
+- The deletion differential's first measurement ran before the final
+  cache design existed: 28.7 seconds end to end, deleting files in the
+  real cache and re-running the whole pipeline. Nothing about that
+  measurement needs excusing under the final design — the prefetch
+  deletes the cache unconditionally on every run, never inspecting the
+  residue, so a measurement that dirtied the cache violated nothing —
+  but what it proves is narrower than its shape suggests: the 4.1.1
+  property that the tag-only files are unreferenced, not the final
+  mechanism, whose disposable-copy design had not been written yet. The
   adoption-test mode therefore statically refuses overlap with the vendored
   upstream roots or the three support directories before any regeneration
   executes upstream code, performs the normal verified prefetch and baseline
@@ -585,11 +590,23 @@ decision:
   `providers/implementations/rands/seed_src_jitter.c`, the single file
   requiring a reviewer verdict — 23 are not compiled upstream and not
   vendored, and four are vendored despite upstream not compiling them, the
-  dead-file class the gate's compiled-source scan refuses. Across the whole
-  tree, not merely new files, the compiled-but-not-vendored set is small
-  enough to commit as the reviewed intentional-omissions reference: ten
-  files — seven `crypto/evp/e_*.c` wrappers for disabled ciphers,
-  `rand_win.c`, `ssl_rsa_legacy.c`, and the jitter file. The evaluated
+  dead-file class the gate's compiled-source scan refuses. The four
+  reconcile with the closure passage's single added positive below: three
+  of the four — `pbkdf1.c`, `pvkkdf.c`, and `template_kmgmt.c` — are
+  newly published rather than new to the tree, generated from `.c.in`
+  templates at 3.6.2 (whose tarballs ship no `.c` of them at all, the
+  templates themselves retiring in 4.1.1) and already counted in that
+  pin's dead weight, so `sha3_x4_avx512vl.c` is the only dead file the
+  4.1.1 tree adds. Across the whole
+  tree, not merely new files, the compiled-but-not-vendored set at the
+  4.1.1 pin is small enough to commit as that pin's reviewed
+  intentional-omissions reference: ten files — seven `crypto/evp/e_*.c`
+  wrappers for disabled ciphers, `rand_win.c`, `ssl_rsa_legacy.c`, and
+  the jitter file. This is the 4.1.1 count and differs from the
+  committed scan pin by construction: the committed pin is measured at
+  3.6.2, where the engine machinery 4.x removes still exists — its
+  eleven entries, `engines/e_capi.c` among them, are enumerated in the
+  closure-oracle passage below. The evaluated
   disabled-feature comparison is likewise small because it reads
   `configdata.pm` rather than diffing `Configure` source: fourteen lines,
   surfacing `ec_explicit_curves`, `tls-deprecated-ec`, and `atexit` as
@@ -600,6 +617,158 @@ decision:
   the macOS production target even though the compiled-source inventory
   matched across the five measured targets earlier; and the outputs are
   evidence lists, never machine verdicts.
+- The closure oracle the FR-008 correspondence assertion becomes,
+  reproduced on the signature-verified tarballs with production flags
+  in a scrubbed environment: the recursive source closure rooted at
+  `libcrypto` and `libssl` — the two roots load-bearing because the
+  legacy provider builds as a loadable module whose files must stay
+  outside — spans 971 `.c` files at 4.1.1, and the vendored tree
+  carries dead weight outside it: thirteen files at 4.1.1
+  (`LPdir_unix.c`, `ncbc_enc.c`, four `cipher_des*.c`,
+  `ml_common_codecs.c`, `pbkdf1.c`, `pvkkdf.c`, `template_kem.c`,
+  `template_kmgmt.c`, `rand_cpu_arm64.c`, `sha3_x4_avx512vl.c`),
+  twelve at 3.6.2 (the same minus `sha3_x4_avx512vl.c`), with nothing
+  else in the tree referencing their symbols. The closure is
+  target-independent while `no-asm` holds — the identical set across
+  the five measured upstream targets — so the macOS and Linux jobs
+  scan one set. Two of the twelve are false positives of a mechanical
+  sort: `LPdir_unix.c` and `ncbc_enc.c` are vendored and compiled
+  transitively, `#include`d by `o_dir.c` and `cbc_enc.c` rather than
+  compiled standalone, which is why the scan subtracts the package's
+  own compile exclusions — leaving exactly ten positives at the 3.6.2
+  pin, the debt ledger's initial entries, keyed by upstream-relative
+  path with generated files named at their generated paths. The reverse
+  direction is measured with the same exactness, through the scan
+  implementation's own arithmetic against the real 3.6.2
+  production-flags `configdata.pm`: closure 977 members, vendored keys
+  976, positives exactly the ten ledger entries, and omissions exactly
+  eleven — the seven disabled-cipher wrappers `crypto/evp/e_{aria,bf,
+  cast,idea,rc2,rc5,sm4}.c`, `engines/e_capi.c`,
+  `providers/implementations/rands/seed_src_jitter.c`,
+  `providers/implementations/rands/seeding/rand_win.c`, and
+  `ssl/ssl_rsa_legacy.c` — the intentional-omissions pin's entries,
+  exact equality in both directions being what makes a loosened
+  copying exclusion a refusal rather than a green reproduction. The
+  cleanup cannot be partial repair at the current pin: `pbkdf1.c`,
+  `pvkkdf.c`, and `template_kmgmt.c` are generated from `.c.in`
+  templates on 3.6.2 rather than copied, so copying exclusions cannot
+  remove them — the whole repair defers to the swap, whose exclusions
+  then make all removals plain, and the ledger mechanism itself is
+  deleted there so the exception list cannot outlive the debt.
+  Mechanically the extraction is a small project-owned Perl
+  serialization embedded as a constant in the vendoring tool's Swift,
+  handed the `configdata.pm` path as an argument — never interpolated
+  into the program text — and printing the `%unified_info` build graph
+  as JSON for the tool's tested Swift walker. Loading that file is not
+  inert: measured directly, a bare evaluation of the 3.6.2
+  `configdata.pm` pulls six upstream modules into the Perl interpreter
+  at compile time — `OpenSSL::Config::Query`, `OpenSSL::Template`,
+  `OpenSSL::Util`, and `OpenSSL::fallback` from `util/perl`,
+  `Text::Template` from `external/perl`, and `gentemplate` from
+  `Configurations` — because Perl processes `use` statements at compile
+  time regardless of the runtime guard around the file's interactive
+  half, and the file's own `use lib '.'` places the process working
+  directory on the module search path while it loads. The evaluation
+  therefore happens only after authentication, with the verified
+  checkout as the working directory and nothing else — and the walk
+  itself is proven rather than trusted: the Swift walker was measured
+  set-identical against the Perl extraction it replaced on the real
+  3.6.2 configuration, both producing the same 977-file closure in
+  byte-identical sorted order. Because the
+  oracle exists only after Configure has run, the pipeline's ordering
+  contract is three refusal stages: signature, pin, and sidecar
+  refusals before any upstream execution; the closure refusal after
+  Configure and before make, nothing copied; reproduction refusal
+  after make when the tree differs.
+- Generation is not time-invariant upstream, and the failure was
+  measured rather than anticipated: 4.x generates its error tables
+  through `util/mkerr.pl`, which writes the wall-clock year into
+  copyright lines with no reference to `SOURCE_DATE_EPOCH`, so
+  reproduction of any pin fails the first January after its adoption
+  year. Measured with the Perl clock shifted 366 days forward on the
+  4.1.1 spike: 108 generated files change, exactly one copyright line
+  each — 107 of them mkerr output, the 108th `crypto/objects/obj_dat.h`,
+  whose generator reaches the clock through a git-less fallback because
+  one of its inputs is itself generated and untracked. Shifted clock
+  plus `OSSL_COPYRIGHT_YEAR=2026` leaves 107 changed — the hook covers
+  only the six generators that read `OpenSSL::copyright`, and mkerr is
+  not one of them — while real clock plus the hook is a zero-change
+  no-op, the byte-for-byte evidence that setting it costs nothing at
+  the current pins. The repair is therefore two-part: the copy step
+  clamps down to the pin epoch's UTC year every year a generated
+  file's copyright line carries adjacent to the marker — range
+  end-years, start-years, and bare years alike, because no generated
+  output can
+  legitimately carry any copyright year later than the release that
+  produced
+  it, upstream being unable to ship static text from the future, and
+  with the adjacency itself the false-rewrite defense: unanchored, the
+  pattern rewrote measured non-year numeric content on copyright lines
+  (`RFC 8446-8447` becoming `RFC 2026-2026`), so years appearing later
+  in the line behind holder text stay untouched by design, and
+  a no-op against both existing trees since both pins carry a 2026
+  epoch in a 2026 generation — and the constructed environment sets
+  `OSSL_COPYRIGHT_YEAR` to the same year, closing the too-low case the
+  clamp cannot raise. The clamp repairs only copyright lines, so a
+  future generator writing a date in any other form would pass it
+  silently; the adoption-time evidence therefore includes one
+  regeneration under a clock shifted a year forward requiring a
+  byte-identical tree, the shifting shim — twelve lines of Perl —
+  living in the test path only, never in production generation.
+- The constructed-environment measurements behind the scrub's exact
+  shape: with `PATH` fixed to `/usr/bin:/bin`, `HOME` and `TMPDIR`
+  absent, `LC_ALL=C` and `TZ=UTC0`, the full 259-file generated set
+  of 4.1.1 completes byte-identical on macOS — the scrubbed
+  environment needs nothing beyond the fixed values, and no
+  generation-affecting variable need survive. Generation itself
+  compiles nothing: all 96 generation recipe lines invoke Perl, though
+  Configure still probes a compiler with `$cc -dM -E -x c /dev/null`,
+  so a usable `cc` must exist in the fixed `PATH`. The boundary's
+  named exception is the macOS developer directory: the compiler
+  shim's selected path remains a host input, measured not to affect
+  output here, and the policy names it outside the boundary rather
+  than pretending the toolchain is pinned.
+- The toolchain trust matrix, and why the runner supply is trusted
+  rather than pinned: generation's output-affecting tools — Perl and
+  make, never the compiler, since generation compiles nothing — are
+  compared across two independently supplied hosts on every gate run,
+  so drift turns the gate red rather than producing silently wrong
+  bytes. The hosts are less diverse than the matrix suggests, honestly
+  stated: macOS system Perl and the jammy container are both 5.34
+  vintage, and the independence evidence for the Perl layer is a
+  single measured run in which 5.34 and 5.38 produced identical
+  output for all 259 generated files at 4.1.1 — one run, never
+  repeated by the gate. The one verdict-sensitive tool is gpg, and
+  behavior rather than supply is what controls it: the scheduled
+  real-pipeline run verifies the real pinned tag against a keyring
+  lacking the signer, and the real tag object with one byte changed
+  against the correct keyring, both requiring refusal — because
+  without those cases a wrongly-accepting gpg would turn nothing red,
+  the transcript-level verifier tests never executing gpg itself. The
+  existing supply already floats before any decision: `macos-26`
+  image contents mutate continuously, `ubuntu-latest` is a floating
+  alias, `swift:6.1-jammy` floats within its patch series, and macOS
+  cannot be containerized at all — so pinning buys availability, not
+  correctness, on at most half the matrix. What every run logs
+  instead: gpg, git, Perl, make, vendir, and Swift versions, the
+  hosted runner's image version, and the resolved digest of the
+  container image, turning "the tag moved" into a recorded fact
+  without manual digest bumps.
+- The repository's action-pinning surface, measured for the lockfile
+  decision: exactly one direct action dependency exists across every
+  workflow — `actions/checkout`, a compiled node action with no
+  transitive action dependencies — currently inconsistent, six
+  floating `@v6` uses against two SHA-pinned uses at `v6.0.2`.
+  `.github/workflows/actions.lock` would add transitive coverage,
+  numeric repo-identity binding, and runner-verified provenance, but
+  its transitive coverage is worth zero against a non-composite
+  single dependency, it does not cover container images — the gate's
+  largest floating supply — and the tool is pre-1.0, a poor fit for
+  the one workflow that must stay boring. The uniform decision: pin
+  all six floating uses to the commit the pinned two already record,
+  with a written revisit trigger — adopt the lockfile when a second
+  action or any composite action enters the dependency surface, or
+  when the tool reaches 1.0.
 
 ## 6. OpenSSL 4.x feature policy
 

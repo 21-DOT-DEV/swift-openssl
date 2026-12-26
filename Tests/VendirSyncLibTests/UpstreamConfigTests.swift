@@ -97,3 +97,90 @@ struct UpstreamConfigTests {
         #expect(config.driftState == .drifted(currentSha: "newsha", lastRegenSha: "oldsha"))
     }
 }
+
+@Suite("Sidecar.load and UpstreamPin.load failure families")
+struct LoadFailureTests {
+    static func makeRepoRoot() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return root
+    }
+
+    static func plant(_ root: URL, _ relativePath: String, _ contents: String) throws {
+        let target = root.appendingPathComponent(relativePath)
+        try FileManager.default.createDirectory(
+            at: target.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data(contents.utf8).write(to: target)
+    }
+
+    @Test("a missing sidecar file refuses unreadable — never a bare Foundation error")
+    func sidecarMissingIsUnreadable() throws {
+        let root = try Self.makeRepoRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let failure = try #require(throws: Sidecar.LoadFailure.self) {
+            try Sidecar.load(fromRepoRoot: root)
+        }
+        guard case .unreadable = failure else {
+            Issue.record("expected unreadable, got \(failure)")
+            return
+        }
+    }
+
+    @Test("a malformed sidecar refuses malformed — content corruption convicts distinctly from absence")
+    func sidecarMalformed() throws {
+        let root = try Self.makeRepoRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Self.plant(root, "scripts/vendir-upstream.json", "{ not json\n")
+        let failure = try #require(throws: Sidecar.LoadFailure.self) {
+            try Sidecar.load(fromRepoRoot: root)
+        }
+        guard case .malformed = failure else {
+            Issue.record("expected malformed, got \(failure)")
+            return
+        }
+    }
+
+    @Test("a missing pin file refuses unreadable")
+    func pinMissingIsUnreadable() throws {
+        let root = try Self.makeRepoRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let failure = try #require(throws: UpstreamPin.LoadFailure.self) {
+            try UpstreamPin.load(fromRepoRoot: root)
+        }
+        guard case .unreadable = failure else {
+            Issue.record("expected unreadable, got \(failure)")
+            return
+        }
+    }
+
+    @Test("a malformed pin refuses malformed")
+    func pinMalformed() throws {
+        let root = try Self.makeRepoRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Self.plant(root, "Development/Vendoring/openssl-upstream.json", "{ not json\n")
+        let failure = try #require(throws: UpstreamPin.LoadFailure.self) {
+            try UpstreamPin.load(fromRepoRoot: root)
+        }
+        guard case .malformed = failure else {
+            Issue.record("expected malformed, got \(failure)")
+            return
+        }
+    }
+
+    @Test("a structurally valid but schema-wrong pin is malformed too — decoding is part of the contract")
+    func pinSchemaWrongIsMalformed() throws {
+        let root = try Self.makeRepoRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Self.plant(root, "Development/Vendoring/openssl-upstream.json", "{ \"unexpected\": true }\n")
+        let failure = try #require(throws: UpstreamPin.LoadFailure.self) {
+            try UpstreamPin.load(fromRepoRoot: root)
+        }
+        guard case .malformed = failure else {
+            Issue.record("expected malformed, got \(failure)")
+            return
+        }
+    }
+}

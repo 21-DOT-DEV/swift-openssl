@@ -13,6 +13,7 @@ RUN echo "=== Installing build dependencies ===" \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         git \
+        make \
         pkg-config \
     && rm -rf /var/lib/apt/lists/* \
     && echo "=== Dependencies installed ==="

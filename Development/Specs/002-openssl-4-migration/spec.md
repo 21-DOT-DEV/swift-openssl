@@ -235,39 +235,57 @@ the head commit.
   bind objects, and neither do commit identities alone, because the
   pipeline consumes the checkout's working tree rather than the commit
   object: a tracked edit to a generation script changes neither the
-  commit nor its timestamp, and regeneration's own `git clean` removes
-  untracked and ignored files but never tracked content. The pipeline itself therefore carries the
-  closing assertion in three legs: the
-  prefetch refuses to sync or generate unless the checkout it prepares
-  resolves to the sidecar's recorded commit — unless that commit's
-  own committer timestamp equals the sidecar's recorded epoch, the hand-written
-  value generation consumes, verified rather than trusted because a
-  mistyped epoch would otherwise reproduce green, wrong in the same way
-  on every host — and unless the checkout's working tree is clean at
-  that commit, where clean is exact rather than approximate: `git
-  status --porcelain --untracked-files=all --ignored` empty — the flags
-  spelled out because the cache's own configuration is part of the
-  suspect state and cannot be trusted to apply them — upstream's ignore
-  rules covering exactly the generated paths the sync copies, so a
-  status that hides ignored files would pass a planted payload at a
-  non-manifest path with the ordinary check none the wiser; every
-  `git ls-files -v` line beginning with `H`, because
-  `--skip-worktree` and `--assume-unchanged` hide tracked edits from
-  status and diff alike; and the submodule state untouched, the
-  prefetch never recursing — upstream's gitlinks stay empty, their
-  content outside the pin's binding entirely — so the bytes sync copies and
-  generation executes are the authenticated ones and nothing else. A
-  cache checked out at a different ref than the sidecar names is the
-  routine adoption case — stale, not suspect — and is replaced without
-  refusing, because a refusal that fires on every scheduled adoption
-  teaches delete-and-rerun as a reflex, the opposite of loudness. A
-  cache already at the named ref that fails any leg is suspect: never
-  repaired in place, never trusted — the run refuses before any sync
-  or generation step, the refusal naming its remedy, so every state
-  the pipeline cannot explain reaches human eyes exactly once.
-  Regeneration's failure paths leave the cache as its success path
-  does, clean at the verified commit, so the refusal never means
-  yesterday's failed run — completing the chain from
+  commit nor its timestamp. The pipeline therefore carries no persistent
+  cache for unexplained state to accumulate in: every run deletes the
+  upstream cache path unconditionally before fetching — the residue of
+  a crashed or interrupted run is never inspected, never trusted, and
+  harmless by construction, so no failure-path cleanup exists — and
+  clones the pinned tag fresh, with user and system git configuration
+  disabled and no template directory, and with the clone's home
+  redirected at a private empty directory and the system attributes
+  file disabled — attributes are not configuration, git reading
+  per-user attribute files outside every configuration knob, so
+  configuration isolation alone cannot stop them — because a
+  maintainer's own git settings change checkout bytes without
+  changing any object: line-ending conversion measured altering
+  5,962 files between two clones of the same tag while the commit,
+  the tag signature, and the epoch all still matched, and a per-user
+  attributes rule measured reproducing the same rewrite on a host
+  whose configuration was already isolated — and the shallow
+  exact-tag clone carrying
+  the annotated tag object authentication requires. On that fresh
+  clone the pin match closes: the tag object equals the recorded
+  tag-object SHA and peels to the recorded commit, whose own
+  committer timestamp equals the sidecar's recorded epoch — the
+  hand-written value generation consumes, verified rather than
+  trusted because a mistyped epoch would otherwise reproduce green,
+  wrong in the same way on every host. The working tree those bytes
+  form is exact by construction rather than by inspection: no host
+  transformation can reach the checkout, its configuration and its
+  attribute files both neutralized at the clone; upstream's own
+  attributes carry binary markers and export rules but no content
+  filters, and its gitlinks — eleven at both the 3.6.2 and 4.1.1
+  pins — stay unpopulated because the prefetch never recurses, their
+  content outside the pin's binding entirely, so the bytes sync
+  copies and generation executes are the authenticated ones and
+  nothing else. Inspection survives beside the construction only as
+  secondary tripwires — porcelain status empty including ignored
+  entries, every index entry unflagged — and the records do not
+  pretend otherwise: the tripwires are blind by construction to the
+  host transformation (the converted tree matches its own index),
+  which is exactly why construction is the control, and because the
+  flow always clones fresh they can never inspect a hand-crafted
+  cache — what they actually convict is tampering in the window
+  between the clone's completion and the inspection, and clone-time
+  state git itself never produces, so any entry they surface means
+  the machine's own behavior has already departed from the flow's
+  one legitimate shape. The freshness itself is bound
+  in the API rather than trusted to ordering: verification and
+  minting run in the same public entry as the deletion and the
+  clone, so no caller can verify a cache the pipeline did not just
+  make. A failed run leaves the clone in place for the
+  maintainer to inspect, and the next run's unconditional deletion
+  makes that convenience safe — completing the chain from
   the evaluated signature through the pin and the sidecar to the object
   reproduction executes. The sidecar is inputs, never outputs: written
   complete by hand at adoption, it carries no wall-clock or bookkeeping
