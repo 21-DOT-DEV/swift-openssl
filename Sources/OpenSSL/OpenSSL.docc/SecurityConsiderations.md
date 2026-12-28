@@ -47,7 +47,7 @@ The core constraint stated in the overview: **cryptographic test vectors have no
 What this means for callers:
 
 - SHA-256 output is independently verifiable against the short vectors in [RFC 6234 §8.5](https://datatracker.ietf.org/doc/html/rfc6234#section-8.5) and the FIPS 180-4 §A.1 empty-input digest. These are the test vectors this project relies on today.
-- Any algorithm not already shipping behind a Swift API in `OpenSSL` is untested at the vector level *from this project*. The underlying `libcrypto` C code is upstream OpenSSL 3.6.2 — its own CI covers CAVP — but the Swift wrappers that will sit on top of it are not yet written, let alone validated.
+- Any algorithm not already shipping behind a Swift API in `OpenSSL` is untested at the vector level *from this project*. The underlying `libcrypto` C code is upstream OpenSSL 3.6.5 — its own CI covers CAVP — but the Swift wrappers that will sit on top of it are not yet written, let alone validated.
 - Project constitution Principle II requires published-vector validation (Wycheproof, NIST CAVP, RFC vectors) for every algorithm family before it is marked "tested." Phase 2 of the roadmap backfills SHA-256 coverage and adds HMAC / HKDF / AEAD as those APIs land.
 
 Production users needing FIPS 140-3 validation should not treat this package as fulfilling that requirement; the Swift layer is out-of-scope for any upstream FIPS module validation.
@@ -95,14 +95,14 @@ Every binary that ships this package carries a specific OpenSSL version statical
 ```swift
 import OpenSSL
 print(SSL.versionString)
-// OpenSSL 3.6.2 ...
+// OpenSSL 3.6.5 29 Sep 2026
 ```
 
 Guidance:
 
 - Run this check in a release-gate CI step that fails if the reported version falls below your minimum acceptable patch level.
 - Transitive consumers (a package that depends on `swift-tor`, which depends on `swift-openssl`) inherit the same linked runtime and the same CVE surface. Audit the whole graph, not just your direct dependency.
-- The version is compile-time baked, not load-time dynamic. A binary shipped with OpenSSL 3.6.2 stays at 3.6.2 until rebuilt against a newer vendored source tree.
+- The version is compile-time baked, not load-time dynamic. A binary shipped with OpenSSL 3.6.5 stays at 3.6.5 until rebuilt against a newer vendored source tree.
 
 ### Reporting Vulnerabilities
 

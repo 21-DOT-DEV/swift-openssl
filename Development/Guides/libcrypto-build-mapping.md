@@ -27,7 +27,7 @@ This document maps OpenSSL's `build.info` files to the vendoring sync rules (now
 
 ### 1. Core (`crypto/` root)
 
-**From:** upstream `crypto/build.info` (openssl-3.6.2) lines 91-110
+**From:** upstream `crypto/build.info` (openssl-3.6.5) lines 91-110
 
 **Sources (no-asm build):**
 ```

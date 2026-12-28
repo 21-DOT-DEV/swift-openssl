@@ -1,6 +1,9 @@
-// PreSync — maintains `.vendir-cache/openssl/` as a single shallow clone at
-// the upstream ref pinned in `scripts/vendir-upstream.json`, then writes the
-// resulting commit sha + timestamp back to that file.
+// PreSync — maintains `.vendir-cache/openssl/` as a single pristine shallow
+// clone at the upstream ref pinned in `scripts/vendir-upstream.json`, then
+// writes the resulting commit sha + timestamp back to that file. Reuse is
+// accepted only when the cache's sha matches the recorded pin for an
+// otherwise unchanged ref; the filesystem is reset before vendir consumes it
+// because vendir copies working-tree bytes rather than git objects.
 //
 // Why this exists: vendir's native `git:` source clones once per `contents`
 // entry. With five contents pointing at the same upstream, that's five clones
@@ -39,17 +42,34 @@ enum PreSync {
                 capture: true
             )
             let currentTag = output.trimmingCharacters(in: .whitespacesAndNewlines)
-            needsClone = (status != 0 || currentTag != config.ref)
+            if status != 0 || currentTag != config.ref {
+                needsClone = true
+            } else {
+                let (headStatus, headOutput) = try runProcess(
+                    "git",
+                    ["-C", cacheURL.path, "rev-parse", "HEAD"],
+                    capture: true
+                )
+                let cacheSHA = headOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if headStatus != 0 {
+                    needsClone = true
+                } else if let recordedSHA = config.sha, recordedSHA != cacheSHA {
+                    consoleWrite("[1/3] PreSync: cache sha differs from the recorded pin; re-cloning")
+                    needsClone = true
+                } else {
+                    needsClone = false
+                }
+            }
         }
 
         if needsClone {
-            print("[1/3] PreSync: cloning \(config.url) @ \(config.ref) → \(cacheURL.path)")
+            consoleWrite("[1/3] PreSync: cloning \(config.url) @ \(config.ref) → \(cacheURL.path)")
             try? fileManager.removeItem(at: cacheURL)
             try fileManager.createDirectory(
                 at: cacheURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            mustRun("git", [
+            try mustRun("git", [
                 "clone",
                 "--depth", "1",
                 "--branch", config.ref,
@@ -57,8 +77,15 @@ enum PreSync {
                 cacheURL.path
             ])
         } else {
-            print("[1/3] PreSync: cache already at \(config.ref), skipping fetch")
+            consoleWrite("[1/3] PreSync: cache already at \(config.ref), skipping fetch")
         }
+
+        // The cache is tool-owned and must be a pristine checkout before
+        // vendir copies it: vendir consumes the filesystem, not git objects,
+        // so tracked modifications or generated files left behind by a failed
+        // regeneration would otherwise leak into Sources/.
+        try mustRun("git", ["-C", cacheURL.path, "reset", "--hard", "--quiet", "HEAD"])
+        try mustRun("git", ["-C", cacheURL.path, "clean", "-fdx"])
 
         let (revStatus, revOutput) = try runProcess(
             "git",
@@ -101,8 +128,8 @@ enum PreSync {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let json = try encoder.encode(config) + Data("\n".utf8)
-            try json.write(to: configURL)
-            print("[1/3] PreSync: updated scripts/vendir-upstream.json (sha=\(newSha))")
+            try json.write(to: configURL, options: [.atomic])
+            consoleWrite("[1/3] PreSync: updated scripts/vendir-upstream.json (sha=\(newSha))")
         }
     }
 }

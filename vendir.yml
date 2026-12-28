@@ -3,19 +3,25 @@
 # Declarative source-vendoring config. Replaces `subtree.yaml` + the legacy
 # `subtree` CLI workflow.
 #
-# Sync is a two-step process driven by `swift run VendirSync`:
-#   1. PreSync clones/fetches openssl-3.6.2 into `.vendir-cache/openssl/`
-#      (a single shallow checkout, gitignored, written once per ref bump).
+# Default sync is a four-step process driven by `swift run VendirSync`:
+#   1. PreSync clones/fetches openssl-3.6.5 into `.vendir-cache/openssl/`
+#      (a single shallow checkout, gitignored, cloned once per ref bump and
+#      reset to a pristine checkout before use).
 #   2. `vendir sync` reads this file and copies filtered subsets of the
-#      cache into Sources/libssl/src/ and Sources/libcrypto/.
+#      cache into Sources/libssl/src/ and Sources/libcrypto/. VendirSync
+#      snapshots those source roots first so a failed mutation can restore
+#      their exact pre-run contents.
 #   3. VendirSync restores files listed in `scripts/vendir-preserve.txt`
-#      via `git checkout HEAD --` (configure-generated artifacts and
-#      Placeholder stubs that vendir would otherwise wipe).
+#      into the working tree via `git restore --source=HEAD --worktree`
+#      (configure-generated artifacts and Placeholder stubs that vendir
+#      would otherwise wipe).
+#   4. VendirSync compares the cache sha with the sidecar's `lastRegenSha`
+#      so a pin bump without regeneration fails closed.
 #
 # The cache + sidecar provenance approach (vs vendir's native `git:` source)
 # trades `vendir.lock.yml`'s upstream-sha tracking for one-clone-per-bump
 # instead of one-clone-per-contents. Upstream provenance is recorded in
-# `scripts/vendir-upstream.lock.json` by PreSync after every fetch.
+# `scripts/vendir-upstream.json` by PreSync after every fetch.
 #
 # Path semantics: vendir preserves each upstream-relative path under its
 # `contents[].path`. So upstream `ssl/ssl_lib.c` lands at
@@ -23,9 +29,10 @@
 # in libcrypto is intentional — `Package.swift`'s `headerSearchPath`
 # entries already reference the doubled layout.
 #
-# Algorithm-disable lists below are double-encoded with the
-# `OPENSSL_NO_*` defines in `Sources/libcrypto/include/openssl/configuration.h`.
-# Any algorithm change requires updating both.
+# Algorithm-disable lists below are triple-encoded with `Configure.flags` in
+# `Sources/VendirSyncLib/Configure.swift` and the `OPENSSL_NO_*` defines in
+# `Sources/libcrypto/include/openssl/configuration.h`. Any algorithm change
+# requires updating all three.
 
 apiVersion: vendir.k14s.io/v1alpha1
 kind: Config

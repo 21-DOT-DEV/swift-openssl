@@ -83,6 +83,16 @@ public enum Configure {
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
 
+    /// Select the preserve-manifest entries restored from HEAD by VendirSync.
+    /// Default mode restores every entry. Regenerate mode restores only
+    /// entries without an upstream mapping — generated artifacts are rebuilt
+    /// instead, and newly added generated files do not exist in HEAD yet.
+    public static func restorePaths(manifestText: String, forRegeneration: Bool) -> [String] {
+        let entries = parsePreserveManifest(manifestText)
+        guard forRegeneration else { return entries }
+        return entries.filter { upstreamPath(forPreserveEntry: $0) == nil }
+    }
+
     /// Map a preserve manifest's text into the (upstream-relative,
     /// Sources-relative) pairs used by `--regenerate`'s make+copy step.
     /// Entries without an upstream mapping (e.g., Placeholders) are dropped.

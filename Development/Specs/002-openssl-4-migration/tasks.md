@@ -4,7 +4,7 @@ Ordered work for [the plan](./plan.md); requirements cited as `FR-NNN` from
 [spec.md](./spec.md); rationale in [research.md](./research.md).
 
 Ordered by dependency: governance first, the runbook foundation second, the
-pipeline proven against the known-good 3.6.2 backend third — with the
+pipeline proven against the known-good 3.6.5 backend third — with the
 `swift-tor` consumer-validation job opening that wave because the proof's
 consumer-visible decisions are validated end-to-end by it — retirement and
 feature governance fourth, validation depth fifth, and the atomic
@@ -38,7 +38,7 @@ contradicts the vendored content.
 
 ## Phase 1 — Runbook foundation
 
-- [x] T003 Pin metadata for the current 3.6.2 backend in small reviewable
+- [x] T003 Pin metadata for the current 3.6.5 backend in small reviewable
       files — version, release-archive SHA-256
       (computed locally against the signature-verified archive), the OpenSSL
       primary-key fingerprint, the exact vendir version, how it is
@@ -54,37 +54,22 @@ contradicts the vendored content.
       refreshes import from the same stable channel,
       replacing the provenance role of
       `scripts/vendir-upstream.json`. Which primary the pin trusts is a
-      measured fact, not a choice: 3.6.2 was signed directly by the
-      predecessor primary (`BA5473A2B0587B07FB27CF2D216094DFD0CB81EF`,
-      expired 2026-09) — before the current primary existed — so the
-      pinned fingerprint is the predecessor's and the committed
-      certificate is its, while the current primary enters only the
-      known-primaries list, untrusted, exactly the ahead-of-use
-      acknowledgment the list exists for. And this first pin is not a
-      re-verification: the leniency that passes expired-signer
-      re-verification rests on a previously adopted hash binding the
-      bytes, no adoption exists yet, and the signer expired before the
-      pin is written — the candidate-first-seen-after-expiry case FR-007
-      closes procedurally — so the pin is hand-authored under the
-      constitution's documented-exception discipline, with the evidence
-      recorded in the pin's commit message and the pull request: the
-      archive signature verifying good
-      against the predecessor (consistency evidence that these bytes are
-      what the key signed inside its validity window), and a full-tree
-      comparison of the extracted archive against the upstream commit
-      `scripts/vendir-upstream.json` already records — a reference the
-      repository's own history has carried since the subtree pull of
-      2026-04-19, whose commit names that upstream commit and whose
-      content is its tree, landed while that key was valid,
-      so the repository itself is the adoption-era witness. The
-      comparison covers the full extracted tree, never only the vendored
-      subset, because the archive's build scripts execute during
-      generation without being vendored. The upstream commit reference is
-      load-bearing evidence for exactly this bootstrap rather than
-      informational color, and it is re-justified or dropped once the
-      first signature-verified pin exists. The committed key file carries
-      exactly
-      that one certificate, so the isolated verification keyring and the
+      measured fact, not a choice: 3.6.5 is signed by the
+      release-automation subkey under the current primary
+      (`B146647E45A7B33947AB226B2A2C87D161692D40`), so the pinned
+      fingerprint is the current primary's and the committed certificate
+      is its. The predecessor
+      (`BA5473A2B0587B07FB27CF2D216094DFD0CB81EF`) enters only the
+      known-primaries list, untrusted. The deliberate predecessor-to-current
+      rotation has already been performed by the 3.6.5 vendored bump rather
+      than deferred to this migration: the successor carries a certification
+      made by the predecessor inside the predecessor's validity window, the
+      website-published fingerprint is the independent-channel cross-check,
+      and the 3.6.5 archive signature verifies against the pinned primary.
+      No procedural bootstrap exception remains for the current pin, and no
+      further primary rotation is part of the atomic 4.1.1 replacement.
+      The committed key file carries exactly that one certificate, so
+      the isolated verification keyring and the
       committed key are the same single-key object; the pin file
       additionally records the other primary fingerprints upstream's
       distribution already publishes — the known-primaries list whose
@@ -219,7 +204,7 @@ contradicts the vendored content.
       absorb. Red-first fixtures at every boundary the controlled-input
       matrix names — both directions of set divergence, diverging
       certificate state, unparsable and unavailable distributions, the
-      inverted bootstrap shape, chain acceptance and foreign-primary
+      inverted shape, chain acceptance and foreign-primary
       refusal. `Development/Vendoring/Verifier/` (FR-007)
 - [ ] T028 [P] Divergence audits in the validation helper: FR-013's two
       acceptance audits. The inventory audit — the base-versus-candidate
@@ -270,9 +255,7 @@ contradicts the vendored content.
       first: upstream's current release stream signs with a subkey, so
       the first field carries the signing subkey's fingerprint and
       matching it against the pinned primary rejects every legitimate
-      current-stream candidate — the pinned 3.6.2 is the primary-signed
-      exception whose two fields coincide, which is exactly why the
-      final-field match, correct for both shapes, is the rule. The verification
+      current-stream candidate. The verification
       semantics themselves — the acceptance criterion, the
       pin-versus-candidate split, the expiry and revocation handling, the
       `gpgv` exclusion, and the key-distribution comparison with its
@@ -302,7 +285,7 @@ contradicts the vendored content.
       directory before generation, so generation replays as a first-class
       pipeline step rather than a one-time act whose output is frozen;
       `Configure` with the
-      per-version audited flag set (including `no-afalgeng` for 3.6.2) on
+      per-version audited flag set (including `no-afalgeng` for 3.6.5) on
       that target, in-source in that extraction so generated files
       land inside the one tree the copying mapping consumes; `make
       build_all_generated`; the separate host-native test-enabled
@@ -321,7 +304,7 @@ contradicts the vendored content.
       commands reading the
       machine-readable flags file, with each step one mechanically
       extractable fenced block so the reproduction gate executes the same
-      bytes a human pastes rather than a re-encoding, the 3.6.2 pin as the
+      bytes a human pastes rather than a re-encoding, the 3.6.5 pin as the
       worked example, including the explicit warning about what the
       validation-tree proxy does not certify, documenting that
       `vendir.yml`'s `excludePaths` must stay aligned with the flag set —
@@ -478,12 +461,12 @@ and documented; nothing about the pipeline lives only in someone's head.
       device-family platforms are LP64 arm64 throughout, so their existing
       compile jobs already exercise the only configuration that exists
       there. Probe target plus test wiring (verifies FR-003, FR-004)
-- [ ] T007 Execute the runbook against the 3.6.2 pin in a clean checkout.
+- [ ] T007 Execute the runbook against the 3.6.5 pin in a clean checkout.
       Prerequisites inside this task, in order: decide module-loading policy
       with evidence first (`MODULESDIR` is a live define today) and
       normalize or handle `dso_conf.h` accordingly, verified by an Apple
       provider-loading regression test; apply the per-version flag audit
-      (`no-afalgeng` for 3.6.2 — without it the link fails on
+      (`no-afalgeng` for 3.6.5 — without it the link fails on
       `engine_load_afalg_int`); confirm `vendir.yml`'s copying alignment —
       the extraction lands in `.vendir-cache/openssl`, which the committed
       `directory.path` already names, so no copying-path change exists;
@@ -570,8 +553,7 @@ constitution: documented implications, the review window, and the
       the DocC catalog — `Sources/OpenSSL/OpenSSL.docc/**` references the
       retired machinery directly) — including the live configuration files
       whose comments embed the retired flow, verified present today:
-      `vendir.yml`'s header documents the `swift run VendirSync` two-step
-      and names a `scripts/vendir-upstream.lock.json` that never existed,
+      `vendir.yml`'s header documents the `swift run VendirSync` flow,
       the `.gitignore` comment describes the dead lock-provenance
       arrangement, and `.github/AGENTS.md` still describes the retired
       drift check in the present tense as what verifies sync state — the
@@ -606,7 +588,7 @@ documented path.
 
 - [ ] T010 Feature matrix document: every 4.x surface difference — genuinely
       new (ECH, DTLS 1.3, the ECH-grease options, new KDFs — all verified
-      absent from 3.6.2), behavior-relevant changes to pre-existing surface
+      absent from 3.6.5), behavior-relevant changes to pre-existing surface
       (TLS 1.3 PSK/0-RTT has existed since long before 3.x and is audited
       for behavior change, not novelty), default-off,
       forced removals, reorganized macros — decided once as adopt-at-default
@@ -625,7 +607,7 @@ migration executes it.
 
 ## Phase 5 — Validation depth
 
-- [ ] T011 Execute the validation-tree procedure on 3.6.2: host-native
+- [ ] T011 Execute the validation-tree procedure on 3.6.5: host-native
       test-enabled Configure+build in its isolated build directory or
       source copy — never contaminating the production generation location —
       upstream's suite actually executed with the evidence artifact
@@ -657,7 +639,7 @@ migration executes it.
       certifying a signing
       subkey and every controlled signature made by that subkey, never
       the primary itself, because upstream's current release stream signs
-      with subkeys — the pinned 3.6.2 primary-signed — and a
+      with subkeys, as the pinned 3.6.5 signature does — and a
       primary-signed fixture leaves the valid-signature report's first
       and final fields identical, so a verifier reading the wrong field
       would pass the whole matrix and then reject every real
@@ -692,12 +674,11 @@ migration executes it.
       serves — multiple primaries, the pinned one current alongside the
       list's retired predecessors — because a positive control testing a
       single-certificate fantasy certifies a comparison that would halt
-      on its first contact with reality; and the inverted bootstrap
-      shape passes just the same — the pinned primary expired with the
-      current primary present only as a list entry — because that is the
-      real state the comparison runs against for the entire pre-migration
-      window, and a matrix certifying only the post-rotation shape would
-      bless a comparison that fails its first months of production; a diverging pinned-certificate
+      on its first contact with reality; and the inverted shape passes just the
+      same — the pinned primary expired with the current primary present only
+      as a list entry — because expiry advance inside otherwise unchanged
+      published material is not a primary-set change and must not be misread
+      as rotation; a diverging pinned-certificate
       state stops acceptance pending the reviewed refresh, an unknown
       primary's appearance stops acceptance as primary rotation, a listed
       primary's disappearance stops it just the same — the set-equality
@@ -810,9 +791,7 @@ current backend, and the candidate-flow verification matrix proves the
 runbook's update contract against controlled inputs; the migration
 inherits them rather than inventing them under pressure. The
 keyring-freshness monitor is deliberately no part of this gate: the
-migration never uses it, its structural comparison watches only the
-pinned primary — blind to the switch-target key for the entire
-pre-migration window — and its own landing criterion in T023 already
+migration never uses it, and its own landing criterion in T023 already
 requires observing a real scheduled execution.
 
 ## Phase 6 — The atomic migration
@@ -820,43 +799,19 @@ requires observing a real scheduled execution.
 - [ ] T014 Scratch reconnaissance: run the pipeline against 4.1.1 without
       committing; catalog compile breakage in the Swift overlay, vendored-
       defect PoC expectation flips, and generated-file set differences the
-      3.6.2 proof could not reveal. Output is the review map for T015–T017.
+      3.6.5 proof could not reveal. Output is the review map for T015–T017.
 - [ ] T015 The atomic replacement: pin bump to 4.1.1, verified runbook
       execution, vendored trees replaced in mechanical commits structured
       per the review map — verification inputs, mechanical vendored churn,
-      and handwritten repair strictly separated. The replacement carries
-      the trust-anchor switch as a specified step, because 4.1.1 is
-      signed under the current primary while the committed pin trusts
-      the predecessor — the candidate correctly fails closed until the
-      switch lands. The switch is the deliberate pin change FR-007
-      reserves for primary rotation, and it is its own commit ahead of
-      the pin bump: the pinned fingerprint moves to the current primary,
-      the predecessor joins the known-primaries list in its place, and
-      the committed key file is replaced with the current primary's
-      certificate — key file and pin metadata in the same commit, because
-      the freshness monitor reads both and a split change turns the
-      alarm red on the project's own commit. The evidence authorizing
-      the switch is recorded in the commit: the cross-certification
-      verified in a scratch inspection keyring used for that check alone
-      — the current primary carries a certification made by the pinned
-      predecessor inside its validity window, measured present in the
-      published distribution — while the isolated verification keyring
-      keeps holding only the pinned key until the reviewed key-file
-      replacement, so the
-      key the project already trusts vouches for its successor, and the
-      website-published fingerprint as the independent-channel
-      cross-check, since the distribution channel alone can never
-      authorize. The switch commit is a handwritten trust decision, not
-      one of the mechanical commits FR-012 holds independently
-      reproducible — at it the pin still names 3.6.2 while the key file
-      already carries the successor, so reproduction at that commit
-      cannot verify by construction: the two halves of the trust move
-      are interdependent, neither verifies without the other, and the
-      reproduction gate's meaning lives at the migration head. The first
-      scheduled monitor run after the merge — if the monitor has landed
-      by then, which the pull-request ordering does not guarantee — is
-      watched as a post-merge observation, the first time the alarm
-      watches the new key in full — never a gate on the merge itself.
+      and handwritten repair strictly separated. The replacement carries no
+      primary trust-anchor switch: the 3.6.5 vendored bump has already moved
+      the pinned fingerprint and committed key file to the current primary
+      that also signs 4.1.1, with the predecessor retained only in the
+      known-primaries list. The pin bump therefore advances version and archive
+      metadata under an unchanged trust anchor; any routine subkey-material
+      refresh remains governed by FR-007 and is not a primary rotation.
+      Because the predecessor-to-current rotation is already complete, no
+      migration commit intentionally carries an unverifiable trust state.
       `vendir.yml`,
       the pin file, `Sources/libcrypto/**`, `Sources/libssl/**`
       (FR-001, FR-005, FR-012)
@@ -910,7 +865,7 @@ table is ordering and sizing only.
 | 8 | The vendoring runbook guide and the committed Configure target | T004 | ~330 | 3, 4, 5, 6, 7 |
 | 9 | Diff ergonomics for generated and vendored content | T005 | ~15 | — |
 | 10 | swift-tor downstream validation job | T012 | ~80 | — |
-| 11 | Probe tests plus the 3.6.2 regeneration proof — module decision, afalgeng, public-ABI inventory, platform defines; security-relevant under the constitution | T006, T007 | ~350 plus small vendored diff | 8, 10 |
+| 11 | Probe tests plus the 3.6.5 regeneration proof — module decision, afalgeng, public-ABI inventory, platform defines; security-relevant under the constitution | T006, T007 | ~350 plus small vendored diff | 8, 10 |
 | 12 | Byte-for-byte reproduction job on macOS and Linux with negative-path gates | T008 | ~90 | 11 |
 | 13 | VendirSync retirement including ADR revision and the DocC sweep | T009 | ~−1,300 (nearly all deletion) | 12 |
 | 14 | The 4.x feature matrix | T010 | ~300 | 11 |

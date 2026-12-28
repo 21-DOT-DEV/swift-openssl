@@ -9,24 +9,24 @@ struct UpstreamConfigTests {
     func decodesPreSyncOutput() throws {
         let json = """
             {
-              "committedAt" : "2026-04-07T12:17:57Z",
-              "committedAtEpoch" : 1775564277,
-              "fetchedAt" : "2026-05-01T00:00:00Z",
-              "lastRegenSha" : "fe686e15d84334b284f883118ed92f64b409b3aa",
-              "ref" : "openssl-3.6.2",
-              "sha" : "fe686e15d84334b284f883118ed92f64b409b3aa",
+              "committedAt" : "2026-09-29T13:57:30Z",
+              "committedAtEpoch" : 1790690250,
+              "fetchedAt" : "2026-12-26T11:11:41Z",
+              "lastRegenSha" : "c8bd5a57108599ac650bbae77fcabe3109dab2e8",
+              "ref" : "openssl-3.6.5",
+              "sha" : "c8bd5a57108599ac650bbae77fcabe3109dab2e8",
               "url" : "https://github.com/openssl/openssl"
             }
             """
         let config = try JSONDecoder().decode(UpstreamConfig.self, from: Data(json.utf8))
 
         #expect(config.url == "https://github.com/openssl/openssl")
-        #expect(config.ref == "openssl-3.6.2")
-        #expect(config.sha == "fe686e15d84334b284f883118ed92f64b409b3aa")
-        #expect(config.fetchedAt == "2026-05-01T00:00:00Z")
-        #expect(config.committedAt == "2026-04-07T12:17:57Z")
-        #expect(config.committedAtEpoch == 1775564277)
-        #expect(config.lastRegenSha == "fe686e15d84334b284f883118ed92f64b409b3aa")
+        #expect(config.ref == "openssl-3.6.5")
+        #expect(config.sha == "c8bd5a57108599ac650bbae77fcabe3109dab2e8")
+        #expect(config.fetchedAt == "2026-12-26T11:11:41Z")
+        #expect(config.committedAt == "2026-09-29T13:57:30Z")
+        #expect(config.committedAtEpoch == 1790690250)
+        #expect(config.lastRegenSha == "c8bd5a57108599ac650bbae77fcabe3109dab2e8")
     }
 
     @Test("decodes a minimal config with only required fields")
@@ -49,11 +49,11 @@ struct UpstreamConfigTests {
     func roundTripsAllFields() throws {
         let original = UpstreamConfig(
             url: "https://github.com/openssl/openssl",
-            ref: "openssl-3.6.2",
+            ref: "openssl-3.6.5",
             sha: "abc123",
-            fetchedAt: "2026-05-01T00:00:00Z",
-            committedAt: "2026-04-07T12:17:57Z",
-            committedAtEpoch: 1775564277,
+            fetchedAt: "2026-12-26T11:11:41Z",
+            committedAt: "2026-09-29T13:57:30Z",
+            committedAtEpoch: 1790690250,
             lastRegenSha: "abc123"
         )
         let encoded = try JSONEncoder().encode(original)

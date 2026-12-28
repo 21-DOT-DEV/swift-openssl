@@ -92,13 +92,13 @@ struct VendoredDefectPoCTests {
 
     // MARK: - Issue #22
 
-    @Test("TLS 1.2 RPK tracing consumes a second length prefix that the wire format does not contain")
-    func tls12NonemptyRPKEncodingReportsParseError() {
+    @Test("TLS 1.2 RPK tracing accepts the wire-format certificate encoding")
+    func tls12NonemptyRPKEncodingDoesNotReportParseError() {
         let output = captureTrace { pointer, count in
             poc_trace_rpk_nonempty_certificate_tls12(pointer, count)
         }
 
         #expect(output.contains("Certificate"))
-        #expect(output.contains("Message length parse error!"))
+        #expect(!output.contains("Message length parse error!"))
     }
 }

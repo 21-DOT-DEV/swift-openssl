@@ -22,13 +22,16 @@ See `Sources/VendirSync/README.md` for the Configure-generated files that appear
 
 ## Header search path layout
 
-`libcrypto`'s `cSettings` declares four header search paths — order matters, they are searched in declaration order:
+`libcrypto`'s `cSettings` declares eight header search paths — order matters, they are searched in declaration order:
 
 1. `include` — public headers (`<openssl/xxx.h>`)
 2. `internal_include/include` — quoted includes `"crypto/xxx.h"` and `"internal/xxx.h"`
 3. `internal_include` — provider-style quoted includes `"include/crypto/xxx.h"`
 4. `src` — local headers like `"crypto/xxx/xxx_local.h"`
-5. `providers/providers/common/include`, `providers/providers/implementations/include`, `providers/providers/fips/include` — provider headers (e.g., `"prov/xxx.h"`, `"fips/fipsindicator.h"`)
+5. `providers/providers/common/include` — provider common headers (e.g., `"prov/xxx.h"`)
+6. `providers/providers/implementations/include` — provider implementation headers
+7. `providers/providers/fips/include` — FIPS provider headers (e.g., `"fips/fipsindicator.h"`)
+8. `providers` — upstream includes of the form `"providers/implementations/..."` in the doubled providers layout
 
 If you add a new sync path to `vendir.yml`, ensure its header search path is wired up in `Package.swift` or the C sources will fail to resolve `#include`s.
 

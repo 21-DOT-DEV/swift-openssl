@@ -4,3 +4,6 @@ Development/Vendoring/Verifier/.build/
 .swiftpm/
 *.xcodeproj/
 .git/
+.vendir-cache/
+.vendir-tmp-*/
+vendir.lock.yml

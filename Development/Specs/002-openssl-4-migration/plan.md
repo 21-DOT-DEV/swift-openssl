@@ -3,14 +3,14 @@ feature: 002
 title: Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
 phase: null
 status: In Progress
-updated: 2026-12-18
+updated: 2026-12-27
 adrs: [0002, 0003]
 ---
 
 # Provenance-verified migration to OpenSSL 4.1.1 with plain-command vendoring
 
 A vendored-backend migration plus vendoring-infrastructure replacement. The
-package moves its embedded cryptographic backend from OpenSSL 3.6.2 — whose
+package moves its embedded cryptographic backend from OpenSSL 3.6.5 — whose
 series is out of upstream support — to the signed, verified 4.1.1 release,
 corrects cross-platform generated-configuration defects discovered during
 analysis, and retires the `VendirSync` tool in favor of a documented
@@ -152,7 +152,7 @@ asserted so it cannot desync.
 independently reviewable: the pin metadata, the documented runbook, diff
 ergonomics, the constitutional amendment, the platform defines, the feature
 matrix, and the validation infrastructure all land on `main` proven against
-the known-good 3.6.2 backend. The pipeline first regenerates 3.6.2 — a small,
+the known-good 3.6.5 backend. The pipeline first regenerates 3.6.5 — a small,
 inspectable vendored diff confined to generated configuration — proving the
 new machinery before it is trusted with a major version. Only then does the
 atomic 4.1.1 replacement arrive, structured as review-mapped commits:
@@ -201,8 +201,8 @@ live in [research.md](./research.md) §6.
   project-owned generation target chosen exactly so `RC4_INT` keeps its
   current type — and the inventory may surface usage requiring consumer
   coordination before the migration proper.
-- Generated-file set differences between 3.6.2 and 4.1.1 may expose filtering
-  assumptions in `vendir.yml` that the 3.6.2 regeneration proof cannot
+- Generated-file set differences between 3.6.5 and 4.1.1 may expose filtering
+  assumptions in `vendir.yml` that the 3.6.5 regeneration proof cannot
   reveal — nor can the proof reveal 4.1.1-only generation behaviors, since
   the measured configuration delta was taken on the target version.
 - Upstream's suite is slow; tiering decisions may need adjustment after the

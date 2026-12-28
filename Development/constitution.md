@@ -240,7 +240,7 @@ This constitution governs the **swift-openssl** package, a Swift package providi
  - `apple-builds.yml` — macOS `swift test` + iOS/tvOS/watchOS/visionOS xcodebuild
  - `docker-builds.yml` — Linux smoke via `docker build .`
 **Linting**: TODO — SwiftLint + SwiftFormat setup required before Phase 2
-**OpenSSL**: `openssl-3.6.2` (vendored via vendir; pin in `vendir.yml`)
+**OpenSSL**: `openssl-3.6.5` (vendored via vendir; pin in `vendir.yml`)
 
 ### Products
 

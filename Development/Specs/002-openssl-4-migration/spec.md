@@ -6,7 +6,7 @@ evidence in [research.md](./research.md) · Ordered work in
 
 ## Summary
 
-The package's embedded cryptographic backend moves from OpenSSL 3.6.2 — whose
+The package's embedded cryptographic backend moves from OpenSSL 3.6.5 — whose
 series left upstream support — to the signed, verified OpenSSL 4.1.1 release,
 and the way that source enters the repository stops depending on a bespoke
 Swift tool orchestrating it: a documented runbook of plain commands produces
@@ -35,7 +35,7 @@ package finds the same three products, a runtime version string reporting the
 hardware, and — for the first time — 4.x TLS surface such as Encrypted
 ClientHello in the raw bindings.
 
-**Independent test:** the 3.6.2 regeneration slice is the end-to-end proof —
+**Independent test:** the 3.6.5 regeneration slice is the end-to-end proof —
 the new pipeline reproduces a known-good backend on `main` before the 4.1.1
 migration ever runs, and the divergence from the committed tree is confined
 to the deliberately corrected generated configuration.
@@ -368,17 +368,6 @@ to the deliberately corrected generated configuration.
   leaves releases signed by the same material announces itself nowhere —
   the update flow's key-distribution comparison (FR-007) is the only
   detector, which is why it is mandatory rather than advisory.
-- **The freshness monitor may go red on the key the migration is about
-  to drop** — if upstream publishes a retirement revocation of the
-  predecessor primary before the migration lands, the comparison fires
-  on the pinned key exactly as designed. That red is correct behavior,
-  not malfunction: the human review it summons ends in refreshed key
-  material — the revocation traveling inside the certificate the review
-  imports — or in recognizing the migration's own key switch as the
-  remedy already in flight, never a known-primaries list update, because
-  a change inside the pinned certificate is the pinned key's own
-  evolution rather than a primary-set change — and never in suppressing
-  the alarm.
 - **Vendored-defect proof-of-concept tests flip** — upstream may have fixed
   the tracked defects in 4.1.1; expectations are reviewed against upstream
   changelogs rather than automatically treating either outcome as a
