@@ -20,8 +20,7 @@ instruction; the branch name collision is deliberate because the feature — the
 
 **Target selection.** The lifecycle facts, verified against upstream's
 published roadmap and release records: the 3.6 series reached end of support
-on 2026-11-01, so the vendored backend already receives no security fixes —
-and is stale even within its series, 3.6.2 vendored while 3.6.5 exists. The
+on 2026-11-01, so the vendored backend already receives no security fixes. The
 4.1 series (4.1.0 released 2026-10-23, 4.1.1 on 2026-12-01) is a non-LTS
 series upstream supports until 2027-11-23. Upstream's roadmap designates
 4.2 as the next LTS — due April 2027, supported into 2032 and committed to
@@ -31,7 +30,7 @@ cryptographic backend is the worse risk, and because upstream's versioning
 policy since 3.0 keeps minor releases within a major line API/ABI-compatible
 — the 4.1→4.2 move is a routine minor update through the runbook, not a
 second migration; retreating to the 3.5 LTS series (supported until 2030)
-was rejected as a downgrade from the already-vendored 3.6.2 that merely
+was rejected as a downgrade from the already-vendored 3.6.5 that merely
 postpones the same major jump. Upstream now publishes a patch cadence of one
 scheduled release every two months, skipping releases with no security fixes
 — the manual-update rhythm the runbook must comfortably support.
@@ -63,7 +62,7 @@ Evidence:
   underuses it, so diff ergonomics are a preparatory slice rather than a reason
   to avoid an atomic replacement.
 
-Alternatives rejected: side-by-side 3.6.2 + 4.1.1 copies (symbol collisions,
+Alternatives rejected: side-by-side 3.6.5 + 4.1.1 copies (symbol collisions,
 untested hybrid, double build cost); a long-lived integration branch (defers
 rather than solves reviewability, and is not continuous merging).
 
@@ -81,7 +80,7 @@ project-owned machinery.
   pipeline is roughly half a minute before compilation.
 - Measured: 259 generated C/header files exist under the vendored roots in
   4.1.1 before filtering; 241 survive the current filters — while
-  `scripts/vendir-preserve.txt` tracks only 100 generated files (104 entries
+  `scripts/vendir-preserve.txt` tracks only 102 generated files (106 entries
   counting the project-local stubs). The generated set is not stable across
   versions: `include/openssl/asn1err.h` is upstream-tracked in 3.6.2 but
   generated in 4.1.1, while `providers/implementations/kdfs/hkdf.c` moves
@@ -106,14 +105,16 @@ project-owned machinery.
 - The existing Configure flag set was accepted by 4.1.1 with one deprecation
   warning (`no-padlockeng`, consistent with engine removal); the flag audit is
   part of the runbook task, not a blocker.
-- The flag set is not version-portable by assumption. Measured against 3.6.2:
-  a Linux-target generation *enables* `afalgeng`, dropping
+- The flag set is not version-portable by assumption. A Linux-target
+  generation of the 3.x line *enables* `afalgeng`, dropping
   `OPENSSL_NO_AFALGENG`; `crypto/init.c` then references
   `engine_load_afalg_int`, whose implementation (`engines/e_afalg.c`) is not
-  vendored, so the link fails. `no-afalgeng` must join the flag set for the
-  3.6.2 proof; whether 4.1.1 — where engines are gone — accepts or rejects the
-  flag is part of the per-version audit. The runbook therefore documents the
-  flag set per upstream version with evidence, never as one inherited list.
+  vendored, so the link fails — measured on 3.6.2 and to be revalidated
+  by the 3.6.5 proof rather than extrapolated. `no-afalgeng` therefore belongs to
+  the 3.6.5 flag set; whether 4.1.1 — where engines are gone — accepts or
+  rejects the flag is part of the per-version audit. The runbook documents
+  the flag set per upstream version with evidence, never as one inherited
+  list.
 - Deleting `VendirSync` deletes the only machine-readable home of the
   Configure flag set; if flags then live in the runbook's prose, in workflow
   YAML, and in the generated header, the triple-encoding desync that
@@ -196,7 +197,14 @@ source; pin its SHA-256 in reviewable metadata.** Evidence:
   website-published fingerprint is the canonical trust anchor.
 - Measured: the 4.1.1 archive and the signed git tag export contain identical
   content — 6,063 files each, zero differences — so the archive costs nothing
-  in fidelity while gaining the contractual signature.
+  in fidelity while gaining the contractual signature. The corresponding
+  3.6.5 measurement is narrower because the archive omits development-only
+  dotfiles, `dev/`, submodule checkouts, and release tooling present in the
+  git tree, but the four trees the legacy vendir pipeline consumes — `ssl/`,
+  `include/`, `providers/`, and `crypto/` — are byte-identical between the
+  signature-verified archive and the pinned tag. The current backend's
+  archive hash therefore covers the same source bytes its git-consuming
+  transitional pipeline copies.
 - The hash and the signature do different jobs: the pinned hash proves later
   downloads match the reviewed bytes; the signature proves the bytes were
   authorized upstream. Automation that pins hashes without verifying
@@ -372,28 +380,25 @@ source; pin its SHA-256 in reviewable metadata.** Evidence:
   expired 2026-09; the revoked 2014 original), so "a new primary" means
   nothing without a recorded answer to "new relative to what." The
   inventory is sharper than presence, and the sharpness decides which
-  key the first pin can trust: the detached signatures on the release
+  key a pin can trust: the detached signatures on the release
   archives themselves, listed packet by packet, show the rotation
   happened mid-series — 3.6.2 and 3.6.3 were signed directly by the
   predecessor primary (`BA5473A2…`, an RSA primary signing without a
   subkey, created 2024-04, expired 2026-09-08), while 3.6.5 and 4.1.1
-  are signed by the release-automation subkey under the current primary
-  — so the vendored 3.6.2 predates the current primary's very existence,
-  and a keyring holding only the current primary cannot verify it at
-  all. The first pin therefore trusts the predecessor, verified good
-  under the measured leniency because the signature predates the
-  expiry — which makes the pin a candidate-first-seen-after-expiry in
-  the requirement's own terms, hand-authored under the documented-
-  exception discipline, its evidence the signature's consistency plus a
-  full-tree comparison against the upstream commit the repository has
-  carried since that key was valid. And the rotation's chain evidence
-  is measured rather than hoped for: the current primary's certificate
-  carries a certification made by the predecessor primary on
-  2026-06-01 — inside the predecessor's validity window, verifying good
-  even now — so the deliberate pin change the migration performs is
-  authorized primarily by the key the project already trusts vouching
-  for its successor, with the website-published fingerprint as the
-  independent-channel cross-check rather than the sole basis. That
+  are signed by the release-automation subkey under the current primary.
+  The repository's former 3.6.2 backend therefore began on the
+  predecessor pin, but the 3.6.5 vendored bump has already performed
+  the deliberate primary rotation: the pinned fingerprint now names the
+  current primary, the committed key file carries that certificate, and
+  the predecessor survives only in the known-primaries list. The
+  rotation evidence is measured rather than hoped for: the current
+  primary's certificate carries a certification made by the predecessor
+  primary on 2026-06-01 — inside the predecessor's validity window,
+  verifying good even now — while the website-published fingerprint is
+  the independent-channel cross-check and the 3.6.5 archive signature
+  verifies against the current primary. The migration therefore starts
+  on the same primary that signs 4.1.1; no further trust-anchor switch
+  is part of the atomic replacement. That
   reference is split for trust, never duplicated for convenience: the
   pin metadata carries the other known primaries as a bare fingerprint
   list that never repeats the pinned one — known is the pinned
@@ -624,14 +629,14 @@ Measured defects of the current fixed-`darwin64-arm64-cc` output:
   changes code selection, and the documented outcome, all before the probes
   are declared green.
 - The measured "four-macro delta" above is a 4.1.1 measurement. It does not
-  transfer to the 3.6.2 proof: engine-era differences (section 3's
-  `afalgeng` link failure being the concrete instance) mean the 3.6.2
+  transfer to the 3.6.5 proof: engine-era differences (section 3's
+  `afalgeng` link failure being the concrete instance) mean the 3.6.5
   regeneration has its own version-specific delta, discovered empirically
   during that task rather than extrapolated from the target version.
 - The one irreducible macro is `DSO_EXTENSION` — an unguarded string literal.
   Dynamic provider-module loading is in scope (`MODULESDIR` is a live
   `cSettings` define today), so the decision cannot wait for the feature
-  matrix: the 3.6.2 regeneration task must first decide module-loading policy
+  matrix: the 3.6.5 regeneration task must first decide module-loading policy
   with evidence and either normalize `dso_conf.h` compiler-conditionally
   during generation or document the chosen alternative, verified by an Apple
   provider-loading regression test. Otherwise the "known-good" proof itself
@@ -656,17 +661,17 @@ rejected as architecturally impossible.** The inventory was measured rather
 than assumed:
 
 - Genuinely new default-enabled surface in 4.x: Encrypted ClientHello (new
-  public header `ech.h`, absent from the vendored 3.6.2 tree, with `no-ech`
+  public header `ech.h`, absent from the vendored 3.6.5 tree, with `no-ech`
   opt-out — measured default-on in 4.1.1, since `ech` sits in Configure's
   disablables and a default-flags generation compiles no `OPENSSL_NO_ECH`),
-  DTLS 1.3 (`DTLS1_3_VERSION` appears nowhere in upstream 3.6.2 — the
+  DTLS 1.3 (`DTLS1_3_VERSION` appears nowhere in upstream 3.6.5 — the
   feature slipped the entire 3.x series — and exists in 4.1.1), the
   ECH-grease options (`SSL_OP_ECH_GREASE` et al., likewise absent from
-  3.6.2), TLS 1.3 PSK/0-RTT client behavior — a pre-existing feature since
+  3.6.5), TLS 1.3 PSK/0-RTT client behavior — a pre-existing feature since
   long before 3.x, reviewed for behavior change rather than novelty — and
   new KDFs such as IKEV2KDF.
 - Not new: QUIC (default-enabled since 3.2, already enabled in the vendored
-  3.6.2 build); HPKE (`hpke.h` already present in 3.6.2).
+  3.6.5 build); HPKE (`hpke.h` already present in 3.6.5).
 - Default-disabled upstream, so no decision is needed: TFO, KTLS, SCTP,
   compression, `sslkeylog`, CT validation, weak ciphers, and — newly tightened
   in 4.x — deprecated elliptic curves in TLS negotiation.
@@ -700,7 +705,7 @@ specification level, not merely in implementation detail:
   defaults compile them out. Nothing about that success transfers to
   negative-macro feature subtraction.
 
-Alternatives rejected: freeze at 3.6.2's effective surface (accumulates parity
+Alternatives rejected: freeze at 3.6.5's effective surface (accumulates parity
 debt and fights upstream's tested defaults); keep upstream defaults with no
 governance (abdicates the constitution's documented-exception discipline);
 disable new surface by default (reduces consumer capability — ECH is a privacy

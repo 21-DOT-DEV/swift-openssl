@@ -39,6 +39,7 @@ let package = Package(
                 .headerSearchPath("providers/providers/common/include"), // For "prov/xxx.h" provider headers
                 .headerSearchPath("providers/providers/implementations/include"), // For provider implementation headers
                 .headerSearchPath("providers/providers/fips/include"), // For "fips/fipsindicator.h"
+                .headerSearchPath("providers"),                         // For "providers/implementations/..." upstream includes
                 // Required: Runtime fallback paths (used by x509_def.c, eng_list.c, provider_core.c)
                 // These paths are returned by ossl_get_*dir() functions as defaults
                 .define("OPENSSLDIR", to: "\"/usr/local/ssl\""),      // X509 cert paths
@@ -112,9 +113,10 @@ extension Target {
     ///
     /// `VendirSync` orchestrates the upstream prefetch + `vendir sync` + preserved-file
     /// restore that replaces the legacy subtree workflow. `VendirSyncLib` holds the
-    /// pure-logic portion (Codable schema, path rewrites, manifest parsing) so it's
-    /// unit-testable without invoking external processes. Excluded at tagged releases
-    /// so consumers aren't forced to compile any of it.
+    /// testable logic (Codable schema, path rewrites, manifest parsing, mutation
+    /// ordering, source-root backup, process capture) so it's exercisable without
+    /// invoking the real pipeline. Excluded at tagged releases so consumers
+    /// aren't forced to compile any of it.
     static var developmentTargets: [Target] {
         guard Context.gitInformation?.currentTag == nil else { return [] }
         return [

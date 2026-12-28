@@ -67,4 +67,9 @@ struct DocCExampleOutputTests {
     func runtimeVersionStringPrefix() {
         #expect(SSL.versionString.hasPrefix("OpenSSL 3."))
     }
+
+    @Test("SSL.versionString reports the exact vendored OpenSSL build")
+    func runtimeVersionStringMatchesVendoredVersion() {
+        #expect(SSL.versionString == "OpenSSL 3.6.5 29 Sep 2026")
+    }
 }

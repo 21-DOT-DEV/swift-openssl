@@ -87,7 +87,7 @@ public enum SSL {
     /// The value comes from
     /// [`OpenSSL_version(OPENSSL_VERSION)`](https://docs.openssl.org/3.6/man3/OpenSSL_version/)
     /// and takes the form `"OpenSSL x.y.z <day> <Mon> <YYYY>"` — for
-    /// example `"OpenSSL 3.6.2 14 Nov 2025"`. Cross-reference the
+    /// example `"OpenSSL 3.6.5 29 Sep 2026"`. Cross-reference the
     /// major/minor/patch triple against the
     /// [OpenSSL security advisories](https://www.openssl.org/news/vulnerabilities.html)
     /// before cutting a release build; the string is the canonical way to

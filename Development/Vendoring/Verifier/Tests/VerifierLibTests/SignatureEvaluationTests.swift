@@ -26,7 +26,7 @@ import Testing
 }
 
 @Test func acceptsAPrimarySignedGoodTranscriptInCandidateMode() {
-    // The pinned 3.6.2 shape: the primary signed directly, so the two
+    // The former 3.6.2 pin's shape: the primary signed directly, so the two
     // fingerprint fields coincide and the final-field rule still matches.
     #expect(SignatureEvaluation.evaluate(
         transcript: Fixtures.primarySignedGood,

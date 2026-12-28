@@ -4,15 +4,23 @@
 #
 # Two categories of entries:
 #   1. Configure-generated artifacts — produced by upstream OpenSSL's Perl
-#      `Configure` script + `make build_all_generated` from `.h.in` and
-#      `.c.in` templates. NOT in upstream git tree. Regenerate via the
+#      `Configure` script + explicit `make` targets from `.h.in`, `.c.in`,
+#      and `.inc.in` templates. NOT in upstream git tree. Regenerate via the
 #      recipe in Sources/VendirSync/README.md when upstream bumps a template.
 #   2. Project-local stubs — `Placeholder.{h,c}` files committed so SwiftPM
 #      sees non-empty targets before any sync.
 #
-# Captured 2026-05-01 from openssl-3.6.2 via `subtree extract --clean`
-# survivors, excluding `.DS_Store`, hand-written `Sources/AGENTS.md`, and
-# `Sources/OpenSSL/**` (Swift sources + DocC).
+# Constraint: during `--regenerate`, entries under these Sources/libcrypto
+# prefixes are classified as generated: include/openssl/,
+# internal_include/include/crypto/, src/crypto/, and providers/providers/.
+# Project-local entries must live outside them; new generated entries must
+# live under one of them.
+#
+# Initially captured 2026-05-01 from openssl-3.6.2 via `subtree extract
+# --clean` survivors, excluding `.DS_Store`, hand-written `Sources/AGENTS.md`,
+# and `Sources/OpenSSL/**` (Swift sources + DocC). The list is maintained as
+# upstream's generated set changes; the capture note is historical provenance,
+# not a claim that every entry still dates from 3.6.2.
 
 # === Generated public headers (from upstream include/openssl/*.h.in templates) ===
 Sources/libcrypto/include/openssl/asn1.h
@@ -104,6 +112,7 @@ Sources/libcrypto/providers/providers/implementations/kem/ec_kem.c
 Sources/libcrypto/providers/providers/implementations/kem/ecx_kem.c
 Sources/libcrypto/providers/providers/implementations/kem/rsa_kem.c
 Sources/libcrypto/providers/providers/implementations/keymgmt/ecx_kmgmt.c
+Sources/libcrypto/providers/providers/implementations/keymgmt/keymgmtcommon.inc
 Sources/libcrypto/providers/providers/implementations/keymgmt/template_kmgmt.c
 Sources/libcrypto/providers/providers/implementations/macs/cmac_prov.c
 Sources/libcrypto/providers/providers/implementations/macs/gmac_prov.c
@@ -119,6 +128,7 @@ Sources/libcrypto/providers/providers/implementations/rands/test_rng.c
 Sources/libcrypto/providers/providers/implementations/signature/dsa_sig.c
 Sources/libcrypto/providers/providers/implementations/signature/ecdsa_sig.c
 Sources/libcrypto/providers/providers/implementations/signature/eddsa_sig.c
+Sources/libcrypto/providers/providers/implementations/signature/mac_legacy_sig.inc
 Sources/libcrypto/providers/providers/implementations/signature/rsa_sig.c
 Sources/libcrypto/providers/providers/implementations/skeymgmt/generic.c
 Sources/libcrypto/providers/providers/implementations/storemgmt/file_store.c

@@ -45,7 +45,7 @@ enum Fixtures {
     /// The primary of the main fixture key pair.
     static let primary = "457B5FA7736D56E3A18A4A9303037058A04C58C8"
     /// A primary that signed directly — first and final `VALIDSIG` fields
-    /// coincide, the shape the pinned 3.6.2 release carries.
+    /// coincide, the shape the former 3.6.2 pin carried.
     static let directPrimary = "134C509C716C71B1CCF48CE580B372D7834E7656"
 
     /// *Captured.* A good subkey-signed verification — the current release
@@ -62,8 +62,8 @@ enum Fixtures {
 
     """
 
-    /// *Captured.* A good primary-signed verification — the pinned 3.6.2
-    /// release's shape, where the two `VALIDSIG` fingerprint fields coincide.
+    /// *Captured.* A good primary-signed verification — the former 3.6.2
+    /// pin's shape, where the two `VALIDSIG` fingerprint fields coincide.
     /// gpg exited zero.
     static let primarySignedGood = """
     [GNUPG:] NEWSIG eph@example.invalid

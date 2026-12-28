@@ -1,23 +1,28 @@
 // Regenerate — runs OpenSSL's Configure + make against the cache to reproduce
-// the ~100 configure-generated artifacts that vendir cannot extract from
-// upstream (they're produced from `.h.in` / `.c.in` templates by upstream's
-// own build system).
+// the configure-generated artifacts that vendir cannot extract from
+// upstream (they're produced from `.h.in` / `.c.in` / `.inc.in` templates by
+// upstream's own build system).
 //
 // Replaces the manual recipe formerly documented in `Vendor/AGENTS.md`. Run
-// during bumps that change `.h.in` / `.c.in` templates; routine syncs use
-// `git checkout HEAD --` against the committed copies (see Restore in
-// main.swift).
+// during bumps that change `.h.in` / `.c.in` / `.inc.in` templates; routine syncs use
+// `git restore --source=HEAD --worktree` against the committed copies (see
+// Restore in main.swift).
 //
 // Approach:
-//   1. `git clean -fdx` the cache to a pristine state.
+//   1. `git reset --hard` + `git clean -fdx` the cache to a pristine state.
 //   2. `./Configure <target> <flags…>` in the cache via its
 //      `#!/usr/bin/env perl` shebang (in-tree — matches the manual
 //      recipe's path conventions).
-//   3. `make <100 explicit targets>` with `SOURCE_DATE_EPOCH` set from the
-//      upstream commit timestamp so `buildinf.h` is deterministic.
-//   4. Copy each generated file from cache → Sources/ at the path recorded
-//      in `scripts/vendir-preserve.txt`.
-//   5. `git clean -fdx` again to leave the cache pristine.
+//   3. `make <explicit generated-file targets>` with `SOURCE_DATE_EPOCH` set
+//      from the upstream commit timestamp so `buildinf.h` is deterministic.
+//   4. Stage the small generated-artifact set outside the cache and restore
+//      the cache with `git reset --hard` + `git clean -fdx`, so vendir
+//      consumes only the pristine upstream tree rather than Makefile
+//      byproducts.
+//   5. Only after those steps succeed does the caller mutate Sources/.
+//      Configure or make failure therefore leaves the working tree untouched.
+//   6. Copy each staged generated file → Sources/ at the path recorded in
+//      `scripts/vendir-preserve.txt`.
 //
 // Pure-logic portions (algorithm flag list, target string, path rewrites,
 // manifest parsing) live in VendirSyncLib's `Configure.swift` so they're
@@ -29,64 +34,56 @@ import Foundation
 
 import VendirSyncLib
 
+enum RegenerateFailure: Error, CustomStringConvertible {
+    case configureFailed(status: Int32, output: String)
+    case makeFailed(status: Int32, output: String)
+    case commandFailed(command: String, status: Int32, output: String)
+
+    var description: String {
+        switch self {
+        case .configureFailed(let status, let output):
+            "Configure exited \(status):\n\(output)"
+        case .makeFailed(let status, let output):
+            "make exited \(status):\n\(output)"
+        case .commandFailed(let command, let status, let output):
+            "`\(command)` exited \(status):\n\(output)"
+        }
+    }
+}
+
 extension Configure {
-    /// Regenerate all configure-generated artifacts. Caller must ensure the
-    /// cache is populated at the desired ref before invoking (PreSync does this).
-    static func regenerate(repoRoot: URL, cacheURL: URL, sourceDateEpoch: Int) throws {
-        let manifestURL = repoRoot.appendingPathComponent("scripts/vendir-preserve.txt")
-        let manifestText = try String(contentsOf: manifestURL, encoding: .utf8)
-        let copyMap = generatedFileMap(manifestText: manifestText)
-
-        print("[regen 1/5] cleaning cache (git clean -fdx)")
-        mustRun("git", ["-C", cacheURL.path, "clean", "-fdx"])
-
-        print("[regen 2/5] running ./Configure \(target) + \(flags.count) flags")
-        // Invoke ./Configure directly via its `#!/usr/bin/env perl` shebang —
-        // matches OpenSSL's documented invocation. Bypasses runProcess (which
-        // routes through `/usr/bin/env <name>` for PATH lookup) since
-        // executableURL handles the path directly.
-        let configureProcess = Process()
-        configureProcess.executableURL = cacheURL.appendingPathComponent("Configure")
-        configureProcess.arguments = [target] + flags
-        configureProcess.currentDirectoryURL = cacheURL
-        let configurePipe = Pipe()
-        configureProcess.standardOutput = configurePipe
-        configureProcess.standardError = configurePipe
-        try configureProcess.run()
-        configureProcess.waitUntilExit()
-        guard configureProcess.terminationStatus == 0 else {
-            let data = (try? configurePipe.fileHandleForReading.readToEnd()) ?? Data()
-            FileHandle.standardError.write(Data("Configure failed:\n".utf8))
-            FileHandle.standardError.write(data)
-            exit(configureProcess.terminationStatus)
+    static func cleanCache(cacheURL: URL) throws {
+        let resetCommand = "git -C \(cacheURL.path) reset --hard --quiet HEAD"
+        let resetResult = try ProcessCapture.run(
+            tool: "git",
+            arguments: ["-C", cacheURL.path, "reset", "--hard", "--quiet", "HEAD"]
+        )
+        guard resetResult.status == 0 else {
+            throw RegenerateFailure.commandFailed(command: resetCommand, status: resetResult.status, output: resetResult.output)
         }
 
-        print("[regen 3/5] make-ing \(copyMap.count) generated files (SOURCE_DATE_EPOCH=\(sourceDateEpoch))")
-        let makeArgs = ["make"] + copyMap.map { $0.upstream }
-        let makeProcess = Process()
-        makeProcess.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        makeProcess.arguments = makeArgs
-        makeProcess.currentDirectoryURL = cacheURL
-        var env = ProcessInfo.processInfo.environment
-        env["SOURCE_DATE_EPOCH"] = String(sourceDateEpoch)
-        makeProcess.environment = env
-        let makePipe = Pipe()
-        makeProcess.standardOutput = makePipe
-        makeProcess.standardError = makePipe
-        try makeProcess.run()
-        makeProcess.waitUntilExit()
-        guard makeProcess.terminationStatus == 0 else {
-            let data = (try? makePipe.fileHandleForReading.readToEnd()) ?? Data()
-            FileHandle.standardError.write(Data("make failed:\n".utf8))
-            FileHandle.standardError.write(data)
-            exit(makeProcess.terminationStatus)
+        let cleanCommand = "git -C \(cacheURL.path) clean -fdx"
+        let cleanResult = try ProcessCapture.run(
+            tool: "git",
+            arguments: ["-C", cacheURL.path, "clean", "-fdx"]
+        )
+        guard cleanResult.status == 0 else {
+            throw RegenerateFailure.commandFailed(command: cleanCommand, status: cleanResult.status, output: cleanResult.output)
         }
+        if !cleanResult.output.isEmpty {
+            consoleWrite(cleanResult.output, terminator: "")
+        }
+    }
 
-        print("[regen 4/5] copying \(copyMap.count) artifacts into Sources/")
+    private static func stageGeneratedArtifacts(
+        from cacheURL: URL,
+        to stagingURL: URL,
+        copyMap: [(upstream: String, sourcesPath: String)]
+    ) throws {
         let fileManager = FileManager.default
-        for (upstream, sourcesPath) in copyMap {
+        for (upstream, _) in copyMap {
             let src = cacheURL.appendingPathComponent(upstream)
-            let dst = repoRoot.appendingPathComponent(sourcesPath)
+            let dst = stagingURL.appendingPathComponent(upstream)
             try fileManager.createDirectory(
                 at: dst.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -96,9 +93,84 @@ extension Configure {
             }
             try fileManager.copyItem(at: src, to: dst)
         }
+    }
 
-        print("[regen 5/5] cleaning cache (git clean -fdx)")
-        mustRun("git", ["-C", cacheURL.path, "clean", "-fdx"])
+    private static func copyGeneratedArtifacts(
+        from sourceRoot: URL,
+        to destinationRoot: URL,
+        copyMap: [(upstream: String, sourcesPath: String)]
+    ) throws {
+        let fileManager = FileManager.default
+        for (upstream, sourcesPath) in copyMap {
+            let src = sourceRoot.appendingPathComponent(upstream)
+            let dst = destinationRoot.appendingPathComponent(sourcesPath)
+            try fileManager.createDirectory(
+                at: dst.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            if fileManager.fileExists(atPath: dst.path) {
+                try fileManager.removeItem(at: dst)
+            }
+            try fileManager.copyItem(at: src, to: dst)
+        }
+    }
+
+    /// Build all configure-generated artifacts inside the upstream cache,
+    /// stage the small generated set outside it, and restore the cache before
+    /// vendir consumes it. This function deliberately performs no write under
+    /// `Sources/`; callers complete it before starting the vendir mutation
+    /// phase. The staging step is what keeps Makefile products vendir does not
+    /// own from leaking through its broad upstream-source include patterns.
+    static func buildGeneratedArtifacts(
+        cacheURL: URL,
+        stagingURL: URL,
+        copyMap: [(upstream: String, sourcesPath: String)],
+        sourceDateEpoch: Int
+    ) throws {
+        consoleWrite("[regen build 1/4] restoring cache (git reset + clean)")
+        try cleanCache(cacheURL: cacheURL)
+
+        consoleWrite("[regen build 2/4] running ./Configure \(target) + \(flags.count) flags")
+        // Invoke ./Configure directly via its `#!/usr/bin/env perl` shebang —
+        // matches OpenSSL's documented invocation. ProcessCapture drains the
+        // pipe while Configure runs so verbose output cannot deadlock it.
+        let configureResult = try ProcessCapture.run(
+            executableURL: cacheURL.appendingPathComponent("Configure"),
+            arguments: [target] + flags,
+            currentDirectoryURL: cacheURL
+        )
+        guard configureResult.status == 0 else {
+            throw RegenerateFailure.configureFailed(status: configureResult.status, output: configureResult.output)
+        }
+
+        consoleWrite("[regen build 3/4] make-ing \(copyMap.count) generated files (SOURCE_DATE_EPOCH=\(sourceDateEpoch))")
+        var environment = ProcessInfo.processInfo.environment
+        environment["SOURCE_DATE_EPOCH"] = String(sourceDateEpoch)
+        let makeResult = try ProcessCapture.run(
+            tool: "make",
+            arguments: copyMap.map { $0.upstream },
+            currentDirectoryURL: cacheURL,
+            environment: environment
+        )
+        guard makeResult.status == 0 else {
+            throw RegenerateFailure.makeFailed(status: makeResult.status, output: makeResult.output)
+        }
+
+        consoleWrite("[regen build 4/4] staging \(copyMap.count) artifacts and restoring cache")
+        try stageGeneratedArtifacts(from: cacheURL, to: stagingURL, copyMap: copyMap)
+        try cleanCache(cacheURL: cacheURL)
+    }
+
+    /// Copy artifacts staged by `buildGeneratedArtifacts` into `Sources/`.
+    /// The caller is responsible for rollback if this install step fails
+    /// part-way through.
+    static func installGeneratedArtifacts(
+        repoRoot: URL,
+        artifactsURL: URL,
+        copyMap: [(upstream: String, sourcesPath: String)]
+    ) throws {
+        consoleWrite("[regen install] copying \(copyMap.count) artifacts into Sources/")
+        try copyGeneratedArtifacts(from: artifactsURL, to: repoRoot, copyMap: copyMap)
     }
 }
 

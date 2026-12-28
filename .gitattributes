@@ -18,7 +18,7 @@ Sources/libcrypto/include/Placeholder.h     linguist-vendored=false
 Sources/libssl/src/Placeholder.c            linguist-vendored=false
 Sources/libssl/include/Placeholder.h        linguist-vendored=false
 
-# Configure-generated headers (not in upstream; produced by ./Configure + make build_all_generated)
+# Configure-generated headers (not in upstream; produced by ./Configure + explicit generated-file make targets)
 Sources/libcrypto/include/openssl/configuration.h               linguist-generated
 Sources/libcrypto/src/crypto/buildinf.h                        linguist-generated
 Sources/libcrypto/providers/providers/fips/include/fips/fipsindicator.h linguist-generated
