@@ -30,6 +30,10 @@ let package = Package(
             exclude: [
                 "src/crypto/LPdir_unix.c",      // #included by o_dir.c (line 28), not compiled separately
                 "src/crypto/des/ncbc_enc.c",    // #included by cbc_enc.c
+                "internal_include",
+                "src/crypto/bio/bio_local.h",
+                "src/crypto/sha/sha_local.h",
+                "providers/providers/implementations/ciphers/cipher_cast.h",
              ],
              cSettings: [
                 .headerSearchPath("include"),                  // For <openssl/xxx.h> (public headers)
@@ -40,10 +44,10 @@ let package = Package(
                 .headerSearchPath("providers/providers/implementations/include"), // For provider implementation headers
                 .headerSearchPath("providers/providers/fips/include"), // For "fips/fipsindicator.h"
                 .headerSearchPath("providers"),                         // For "providers/implementations/..." upstream includes
-                // Required: Runtime fallback paths (used by x509_def.c, eng_list.c, provider_core.c)
+                // Required: Runtime fallback paths (used by x509_def.c and provider_core.c)
                 // These paths are returned by ossl_get_*dir() functions as defaults
                 .define("OPENSSLDIR", to: "\"/usr/local/ssl\""),      // X509 cert paths
-                .define("ENGINESDIR", to: "\"/usr/local/lib/engines\""),  // Engine loading
+                .define("ENGINESDIR", to: "\"/usr/local/lib/engines\""),  // Inert legacy define; engines removed in OpenSSL 4.x
                 .define("MODULESDIR", to: "\"/usr/local/lib/ossl-modules\""),  // Provider loading
                 // Linux: Enable GNU extensions for pthread_rwlock_t and full POSIX support
                 .define("_GNU_SOURCE", .when(platforms: [.linux])),

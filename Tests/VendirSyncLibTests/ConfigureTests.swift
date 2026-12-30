@@ -90,13 +90,13 @@ struct ParsePreserveManifestTests {
         #expect(Configure.parsePreserveManifest(manifest) == [])
     }
 
-    @Test("preserves the actual production manifest with all 106 entries")
+    @Test("preserves the actual production manifest with all 245 entries")
     func parsesProductionManifest() throws {
         let manifestURL = repoRoot
             .appendingPathComponent("scripts/vendir-preserve.txt")
         let text = try String(contentsOf: manifestURL, encoding: .utf8)
         let parsed = Configure.parsePreserveManifest(text)
-        #expect(parsed.count == 106)
+        #expect(parsed.count == 245)
         // First and last entries are stable anchors that detect ordering regressions.
         #expect(parsed.first == "Sources/libcrypto/include/openssl/asn1.h")
         #expect(parsed.last == "Sources/libssl/src/Placeholder.c")
@@ -133,13 +133,13 @@ struct GeneratedFileMapTests {
         #expect(!map.contains { $0.upstream.hasPrefix("providers/implementations/kem/mlx_") })
     }
 
-    @Test("production manifest yields 102 mappable entries (Placeholders excluded)")
-    func productionManifestYields102() throws {
+    @Test("production manifest yields 241 mappable entries (Placeholders excluded)")
+    func productionManifestYields241() throws {
         let manifestURL = repoRoot
             .appendingPathComponent("scripts/vendir-preserve.txt")
         let text = try String(contentsOf: manifestURL, encoding: .utf8)
         let map = Configure.generatedFileMap(manifestText: text)
-        #expect(map.count == 102)
+        #expect(map.count == 241)
         // Every output upstream path is non-empty and rooted at one of the
         // known upstream subtrees Configure produces into.
         for entry in map {
@@ -201,7 +201,43 @@ struct RestorePathsTests {
             "Sources/libssl/include/Placeholder.h",
             "Sources/libssl/src/Placeholder.c"
         ])
-        #expect(Configure.restorePaths(manifestText: text, forRegeneration: false).count == 106)
+        #expect(Configure.restorePaths(manifestText: text, forRegeneration: false).count == 245)
+    }
+}
+
+@Suite("Configure.utcYear")
+struct ConfigureUTCYearTests {
+    @Test("UTC year changes exactly at the January 1 boundary")
+    func utcYearBoundary() {
+        #expect(Configure.utcYear(ofEpoch: 1_767_225_599) == 2025)
+        #expect(Configure.utcYear(ofEpoch: 1_767_225_600) == 2026)
+    }
+
+    @Test("negative epochs use their UTC year rather than a host calendar year")
+    func negativeEpoch() {
+        #expect(Configure.utcYear(ofEpoch: -1) == 1969)
+    }
+}
+
+@Suite("Configure.generationEnvironment")
+struct GenerationEnvironmentTests {
+    @Test("contains only deterministic generation inputs plus the host tool lookup path")
+    func exactEnvironment() {
+        let environment = Configure.generationEnvironment(
+            sourceDateEpoch: 1_796_134_114,
+            pinYear: 2026,
+            path: "/test/bin:/usr/bin"
+        )
+
+        #expect(environment == [
+            "LC_ALL": "C",
+            "OSSL_COPYRIGHT_YEAR": "2026",
+            "PATH": "/test/bin:/usr/bin",
+            "SOURCE_DATE_EPOCH": "1796134114",
+            "TZ": "UTC"
+        ])
+        #expect(environment["PERL5OPT"] == nil)
+        #expect(environment["PERL5LIB"] == nil)
     }
 }
 

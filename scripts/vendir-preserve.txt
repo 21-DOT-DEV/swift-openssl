@@ -12,54 +12,119 @@
 #
 # Constraint: during `--regenerate`, entries under these Sources/libcrypto
 # prefixes are classified as generated: include/openssl/,
-# internal_include/include/crypto/, src/crypto/, and providers/providers/.
-# Project-local entries must live outside them; new generated entries must
-# live under one of them.
+# internal_include/include/crypto/, internal_include/include/internal/,
+# src/crypto/, and providers/providers/. Project-local entries must live
+# outside them; new generated entries must live under one of them.
 #
-# Initially captured 2026-05-01 from openssl-3.6.2 via `subtree extract
-# --clean` survivors, excluding `.DS_Store`, hand-written `Sources/AGENTS.md`,
-# and `Sources/OpenSSL/**` (Swift sources + DocC). The list is maintained as
-# upstream's generated set changes; the capture note is historical provenance,
-# not a claim that every entry still dates from 3.6.2.
+# The openssl-4.1.1 generated set was derived mechanically: files that appear
+# when `vendir sync` runs over a Configure'd + generated openssl-4.1.1 tree,
+# minus the files it selects from the pristine tree. 241 generated entries
+# (the openssl-3.6.5 manifest had 102): 4.1 no longer commits the error tables (*_err.c / *err.h),
+# obj_dat.h / obj_mac.h / obj_xref.h, bn_prime.h, charmap.h, conf_def.h, and
+# moved provider templates from .c.in to .inc.in.
 
-# === Generated public headers (from upstream include/openssl/*.h.in templates) ===
+# === Configure-generated artifacts (openssl-4.1.1) ===
 Sources/libcrypto/include/openssl/asn1.h
+Sources/libcrypto/include/openssl/asn1err.h
 Sources/libcrypto/include/openssl/asn1t.h
+Sources/libcrypto/include/openssl/asyncerr.h
 Sources/libcrypto/include/openssl/bio.h
+Sources/libcrypto/include/openssl/bioerr.h
+Sources/libcrypto/include/openssl/bnerr.h
+Sources/libcrypto/include/openssl/buffererr.h
 Sources/libcrypto/include/openssl/cmp.h
+Sources/libcrypto/include/openssl/cmperr.h
 Sources/libcrypto/include/openssl/cms.h
+Sources/libcrypto/include/openssl/cmserr.h
 Sources/libcrypto/include/openssl/comp.h
+Sources/libcrypto/include/openssl/comperr.h
 Sources/libcrypto/include/openssl/conf.h
+Sources/libcrypto/include/openssl/conferr.h
 Sources/libcrypto/include/openssl/configuration.h
 Sources/libcrypto/include/openssl/core_names.h
 Sources/libcrypto/include/openssl/crmf.h
+Sources/libcrypto/include/openssl/crmferr.h
 Sources/libcrypto/include/openssl/crypto.h
+Sources/libcrypto/include/openssl/cryptoerr.h
 Sources/libcrypto/include/openssl/ct.h
+Sources/libcrypto/include/openssl/cterr.h
+Sources/libcrypto/include/openssl/decodererr.h
+Sources/libcrypto/include/openssl/dherr.h
+Sources/libcrypto/include/openssl/dsaerr.h
+Sources/libcrypto/include/openssl/ecerr.h
+Sources/libcrypto/include/openssl/encodererr.h
 Sources/libcrypto/include/openssl/err.h
 Sources/libcrypto/include/openssl/ess.h
+Sources/libcrypto/include/openssl/esserr.h
+Sources/libcrypto/include/openssl/evperr.h
 Sources/libcrypto/include/openssl/fipskey.h
+Sources/libcrypto/include/openssl/httperr.h
 Sources/libcrypto/include/openssl/lhash.h
+Sources/libcrypto/include/openssl/obj_mac.h
+Sources/libcrypto/include/openssl/objectserr.h
 Sources/libcrypto/include/openssl/ocsp.h
+Sources/libcrypto/include/openssl/ocsperr.h
 Sources/libcrypto/include/openssl/opensslv.h
+Sources/libcrypto/include/openssl/pemerr.h
 Sources/libcrypto/include/openssl/pkcs12.h
+Sources/libcrypto/include/openssl/pkcs12err.h
 Sources/libcrypto/include/openssl/pkcs7.h
+Sources/libcrypto/include/openssl/pkcs7err.h
+Sources/libcrypto/include/openssl/proverr.h
+Sources/libcrypto/include/openssl/randerr.h
+Sources/libcrypto/include/openssl/rsaerr.h
 Sources/libcrypto/include/openssl/safestack.h
 Sources/libcrypto/include/openssl/srp.h
 Sources/libcrypto/include/openssl/ssl.h
+Sources/libcrypto/include/openssl/sslerr.h
+Sources/libcrypto/include/openssl/storeerr.h
+Sources/libcrypto/include/openssl/tserr.h
 Sources/libcrypto/include/openssl/ui.h
+Sources/libcrypto/include/openssl/uierr.h
 Sources/libcrypto/include/openssl/x509.h
 Sources/libcrypto/include/openssl/x509_acert.h
 Sources/libcrypto/include/openssl/x509_vfy.h
+Sources/libcrypto/include/openssl/x509err.h
 Sources/libcrypto/include/openssl/x509v3.h
-
-# === Generated internal config + build info ===
-Sources/libcrypto/internal_include/include/crypto/bn_conf.h
+Sources/libcrypto/include/openssl/x509v3err.h
+Sources/libcrypto/internal_include/include/crypto/asn1err.h
+Sources/libcrypto/internal_include/include/crypto/asyncerr.h
+Sources/libcrypto/internal_include/include/crypto/bioerr.h
+Sources/libcrypto/internal_include/include/crypto/bnerr.h
+Sources/libcrypto/internal_include/include/crypto/buffererr.h
+Sources/libcrypto/internal_include/include/crypto/cmperr.h
+Sources/libcrypto/internal_include/include/crypto/cmserr.h
+Sources/libcrypto/internal_include/include/crypto/comperr.h
+Sources/libcrypto/internal_include/include/crypto/conferr.h
+Sources/libcrypto/internal_include/include/crypto/crmferr.h
+Sources/libcrypto/internal_include/include/crypto/cryptoerr.h
+Sources/libcrypto/internal_include/include/crypto/cterr.h
+Sources/libcrypto/internal_include/include/crypto/decodererr.h
+Sources/libcrypto/internal_include/include/crypto/dherr.h
+Sources/libcrypto/internal_include/include/crypto/dsaerr.h
 Sources/libcrypto/internal_include/include/crypto/dso_conf.h
-Sources/libcrypto/src/crypto/buildinf.h
-
-# === Generated provider DER encoders (from .c.in / .h.in templates) ===
-# Final paths reflect the doubled `providers/providers/` from vendir's
-# preservation of upstream-relative paths under `contents[].path: providers`.
+Sources/libcrypto/internal_include/include/crypto/ec_params.h
+Sources/libcrypto/internal_include/include/crypto/ecerr.h
+Sources/libcrypto/internal_include/include/crypto/encodererr.h
+Sources/libcrypto/internal_include/include/crypto/esserr.h
+Sources/libcrypto/internal_include/include/crypto/evperr.h
+Sources/libcrypto/internal_include/include/crypto/httperr.h
+Sources/libcrypto/internal_include/include/crypto/objectserr.h
+Sources/libcrypto/internal_include/include/crypto/ocsperr.h
+Sources/libcrypto/internal_include/include/crypto/pemerr.h
+Sources/libcrypto/internal_include/include/crypto/pkcs12err.h
+Sources/libcrypto/internal_include/include/crypto/pkcs7err.h
+Sources/libcrypto/internal_include/include/crypto/randerr.h
+Sources/libcrypto/internal_include/include/crypto/rsa_params.h
+Sources/libcrypto/internal_include/include/crypto/rsaerr.h
+Sources/libcrypto/internal_include/include/crypto/sm2err.h
+Sources/libcrypto/internal_include/include/crypto/storeerr.h
+Sources/libcrypto/internal_include/include/crypto/tserr.h
+Sources/libcrypto/internal_include/include/crypto/uierr.h
+Sources/libcrypto/internal_include/include/crypto/x509err.h
+Sources/libcrypto/internal_include/include/crypto/x509v3err.h
+Sources/libcrypto/internal_include/include/internal/dsoerr.h
+Sources/libcrypto/internal_include/include/internal/propertyerr.h
 Sources/libcrypto/providers/providers/common/der/der_digests_gen.c
 Sources/libcrypto/providers/providers/common/der/der_dsa_gen.c
 Sources/libcrypto/providers/providers/common/der/der_ec_gen.c
@@ -74,65 +139,132 @@ Sources/libcrypto/providers/providers/common/include/prov/der_ecx.h
 Sources/libcrypto/providers/providers/common/include/prov/der_hkdf.h
 Sources/libcrypto/providers/providers/common/include/prov/der_rsa.h
 Sources/libcrypto/providers/providers/common/include/prov/der_wrap.h
-
-# === Generated provider implementations (from .c.in / .h.in / .inc.in) ===
-Sources/libcrypto/providers/providers/implementations/asymciphers/rsa_enc.c
-Sources/libcrypto/providers/providers/implementations/ciphers/cipher_chacha20_poly1305.c
-Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon.c
-Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon_ccm.c
-Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon_gcm.c
-Sources/libcrypto/providers/providers/implementations/digests/digestcommon.c
-Sources/libcrypto/providers/providers/implementations/digests/sha3_prov.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/decode_der2key.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/decode_epki2pki.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/decode_pem2der.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/decode_pvk2key.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/decode_spki2typespki.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/encode_key2any.c
-Sources/libcrypto/providers/providers/implementations/encode_decode/encode_key2ms.c
-Sources/libcrypto/providers/providers/implementations/exchange/dh_exch.c
-Sources/libcrypto/providers/providers/implementations/exchange/ecdh_exch.c
-Sources/libcrypto/providers/providers/implementations/exchange/ecx_exch.c
+Sources/libcrypto/providers/providers/common/include/prov/proverr.h
+Sources/libcrypto/providers/providers/common/provider_err.c
+Sources/libcrypto/providers/providers/implementations/asymciphers/rsa_enc.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_cbc_hmac_sha_etm.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_gcm_siv.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_ocb.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_siv.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_wrp.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_aes_xts.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_chacha20.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_chacha20_poly1305.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_cts.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_des.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_null.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/cipher_tdes.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon_ccm.inc
+Sources/libcrypto/providers/providers/implementations/ciphers/ciphercommon_gcm.inc
+Sources/libcrypto/providers/providers/implementations/digests/blake2_prov.inc
+Sources/libcrypto/providers/providers/implementations/digests/cshake_prov.inc
+Sources/libcrypto/providers/providers/implementations/digests/digestcommon.inc
+Sources/libcrypto/providers/providers/implementations/digests/mdc2_prov.inc
+Sources/libcrypto/providers/providers/implementations/digests/sha2_prov.inc
+Sources/libcrypto/providers/providers/implementations/digests/sha3_prov.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/decode_der2key.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/decode_epki2pki.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/decode_pem2der.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/decode_pvk2key.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/decode_spki2typespki.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/encode_key2any.inc
+Sources/libcrypto/providers/providers/implementations/encode_decode/encode_key2ms.inc
+Sources/libcrypto/providers/providers/implementations/exchange/dh_exch.inc
+Sources/libcrypto/providers/providers/implementations/exchange/ecdh_exch.inc
+Sources/libcrypto/providers/providers/implementations/exchange/ecx_exch.inc
 Sources/libcrypto/providers/providers/implementations/include/prov/blake2_params.inc
-Sources/libcrypto/providers/providers/implementations/kdfs/argon2.c
-Sources/libcrypto/providers/providers/implementations/kdfs/hkdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/hmacdrbg_kdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/kbkdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/krb5kdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/pbkdf1.c
-Sources/libcrypto/providers/providers/implementations/kdfs/pbkdf2.c
-Sources/libcrypto/providers/providers/implementations/kdfs/pkcs12kdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/pvkkdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/scrypt.c
-Sources/libcrypto/providers/providers/implementations/kdfs/sshkdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/sskdf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/tls1_prf.c
-Sources/libcrypto/providers/providers/implementations/kdfs/x942kdf.c
-Sources/libcrypto/providers/providers/implementations/kem/ec_kem.c
-Sources/libcrypto/providers/providers/implementations/kem/ecx_kem.c
-Sources/libcrypto/providers/providers/implementations/kem/rsa_kem.c
-Sources/libcrypto/providers/providers/implementations/keymgmt/ecx_kmgmt.c
+Sources/libcrypto/providers/providers/implementations/kdfs/argon2.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/hkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/hmacdrbg_kdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/ikev2kdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/kbkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/krb5kdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/pbkdf1.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/pbkdf2.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/pkcs12kdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/pvkkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/scrypt.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/snmpkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/srtpkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/sshkdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/sskdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/tls1_prf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/x942kdf.inc
+Sources/libcrypto/providers/providers/implementations/kdfs/x963kdf.inc
+Sources/libcrypto/providers/providers/implementations/kem/ec_kem.inc
+Sources/libcrypto/providers/providers/implementations/kem/ecx_kem.inc
+Sources/libcrypto/providers/providers/implementations/kem/rsa_kem.inc
+Sources/libcrypto/providers/providers/implementations/keymgmt/dh_kmgmt.inc
+Sources/libcrypto/providers/providers/implementations/keymgmt/dsa_kmgmt.inc
+Sources/libcrypto/providers/providers/implementations/keymgmt/ecx_kmgmt.inc
 Sources/libcrypto/providers/providers/implementations/keymgmt/keymgmtcommon.inc
-Sources/libcrypto/providers/providers/implementations/keymgmt/template_kmgmt.c
-Sources/libcrypto/providers/providers/implementations/macs/cmac_prov.c
-Sources/libcrypto/providers/providers/implementations/macs/gmac_prov.c
-Sources/libcrypto/providers/providers/implementations/macs/hmac_prov.c
-Sources/libcrypto/providers/providers/implementations/macs/kmac_prov.c
-Sources/libcrypto/providers/providers/implementations/macs/poly1305_prov.c
-Sources/libcrypto/providers/providers/implementations/macs/siphash_prov.c
-Sources/libcrypto/providers/providers/implementations/rands/drbg_ctr.c
-Sources/libcrypto/providers/providers/implementations/rands/drbg_hash.c
-Sources/libcrypto/providers/providers/implementations/rands/drbg_hmac.c
-Sources/libcrypto/providers/providers/implementations/rands/seed_src.c
-Sources/libcrypto/providers/providers/implementations/rands/test_rng.c
-Sources/libcrypto/providers/providers/implementations/signature/dsa_sig.c
-Sources/libcrypto/providers/providers/implementations/signature/ecdsa_sig.c
-Sources/libcrypto/providers/providers/implementations/signature/eddsa_sig.c
+Sources/libcrypto/providers/providers/implementations/keymgmt/mac_legacy_kmgmt.inc
+Sources/libcrypto/providers/providers/implementations/keymgmt/template_kmgmt.inc
+Sources/libcrypto/providers/providers/implementations/macs/cmac_prov.inc
+Sources/libcrypto/providers/providers/implementations/macs/gmac_prov.inc
+Sources/libcrypto/providers/providers/implementations/macs/hmac_prov.inc
+Sources/libcrypto/providers/providers/implementations/macs/kmac_prov.inc
+Sources/libcrypto/providers/providers/implementations/macs/poly1305_prov.inc
+Sources/libcrypto/providers/providers/implementations/macs/siphash_prov.inc
+Sources/libcrypto/providers/providers/implementations/rands/drbg_ctr.inc
+Sources/libcrypto/providers/providers/implementations/rands/drbg_hash.inc
+Sources/libcrypto/providers/providers/implementations/rands/drbg_hmac.inc
+Sources/libcrypto/providers/providers/implementations/rands/seed_src.inc
+Sources/libcrypto/providers/providers/implementations/rands/seed_src_jitter.inc
+Sources/libcrypto/providers/providers/implementations/rands/test_rng.inc
+Sources/libcrypto/providers/providers/implementations/signature/dsa_sig.inc
+Sources/libcrypto/providers/providers/implementations/signature/ecdsa_sig.inc
+Sources/libcrypto/providers/providers/implementations/signature/eddsa_sig.inc
 Sources/libcrypto/providers/providers/implementations/signature/mac_legacy_sig.inc
-Sources/libcrypto/providers/providers/implementations/signature/rsa_sig.c
-Sources/libcrypto/providers/providers/implementations/skeymgmt/generic.c
-Sources/libcrypto/providers/providers/implementations/storemgmt/file_store.c
-Sources/libcrypto/providers/providers/implementations/storemgmt/file_store_any2obj.c
+Sources/libcrypto/providers/providers/implementations/signature/rsa_sig.inc
+Sources/libcrypto/providers/providers/implementations/skeymgmt/generic.inc
+Sources/libcrypto/providers/providers/implementations/storemgmt/file_store.inc
+Sources/libcrypto/providers/providers/implementations/storemgmt/file_store_any2obj.inc
+Sources/libcrypto/providers/providers/implementations/storemgmt/winstore_store.inc
+Sources/libcrypto/src/crypto/asn1/asn1_err.c
+Sources/libcrypto/src/crypto/asn1/charmap.h
+Sources/libcrypto/src/crypto/async/async_err.c
+Sources/libcrypto/src/crypto/bio/bio_err.c
+Sources/libcrypto/src/crypto/bn/bn_err.c
+Sources/libcrypto/src/crypto/bn/bn_prime.h
+Sources/libcrypto/src/crypto/buffer/buf_err.c
+Sources/libcrypto/src/crypto/buildinf.h
+Sources/libcrypto/src/crypto/cmp/cmp_err.c
+Sources/libcrypto/src/crypto/cms/cms_err.c
+Sources/libcrypto/src/crypto/comp/comp_err.c
+Sources/libcrypto/src/crypto/conf/conf_def.h
+Sources/libcrypto/src/crypto/conf/conf_err.c
+Sources/libcrypto/src/crypto/cpt_err.c
+Sources/libcrypto/src/crypto/crmf/crmf_err.c
+Sources/libcrypto/src/crypto/ct/ct_err.c
+Sources/libcrypto/src/crypto/dh/dh_err.c
+Sources/libcrypto/src/crypto/dsa/dsa_err.c
+Sources/libcrypto/src/crypto/dso/dso_err.c
+Sources/libcrypto/src/crypto/ec/ec_err.c
+Sources/libcrypto/src/crypto/encode_decode/decoder_err.c
+Sources/libcrypto/src/crypto/encode_decode/encoder_err.c
+Sources/libcrypto/src/crypto/ess/ess_err.c
+Sources/libcrypto/src/crypto/evp/evp_err.c
+Sources/libcrypto/src/crypto/http/http_err.c
+Sources/libcrypto/src/crypto/objects/obj_dat.h
+Sources/libcrypto/src/crypto/objects/obj_err.c
+Sources/libcrypto/src/crypto/objects/obj_xref.h
+Sources/libcrypto/src/crypto/ocsp/ocsp_err.c
+Sources/libcrypto/src/crypto/pem/pem_err.c
+Sources/libcrypto/src/crypto/pkcs12/pk12err.c
+Sources/libcrypto/src/crypto/pkcs7/pkcs7err.c
+Sources/libcrypto/src/crypto/property/property_err.c
+Sources/libcrypto/src/crypto/rand/rand_err.c
+Sources/libcrypto/src/crypto/rsa/rsa_err.c
+Sources/libcrypto/src/crypto/ssl_err.c
+Sources/libcrypto/src/crypto/sslerr.h
+Sources/libcrypto/src/crypto/store/store_err.c
+Sources/libcrypto/src/crypto/ts/ts_err.c
+Sources/libcrypto/src/crypto/ui/ui_err.c
+Sources/libcrypto/src/crypto/x509/v3err.c
+Sources/libcrypto/src/crypto/x509/x509_err.c
 
 # === Project-local Placeholder stubs ===
 # These exist so SwiftPM sees non-empty targets before any sync is run.

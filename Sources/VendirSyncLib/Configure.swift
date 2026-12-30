@@ -1,5 +1,6 @@
 // Configure — pure-logic portion of the OpenSSL Configure recipe:
 //   - target string + algorithm-disable flag list (constants).
+//   - UTC-year conversion and the deterministic generation environment.
 //   - path rewrites mapping `scripts/vendir-preserve.txt` entries
 //     (Sources-relative) back to upstream-relative paths for the make+copy
 //     step in `--regenerate`.
@@ -15,6 +16,36 @@ public enum Configure {
     /// informational only; runtime behavior is determined by other means, so
     /// we always pass `darwin64-arm64-cc` regardless of host.
     public static let target = "darwin64-arm64-cc"
+
+    /// UTC calendar year of the pinned upstream commit. Some OpenSSL
+    /// generators honor it through `OSSL_COPYRIGHT_YEAR`; the copy-time clamp
+    /// uses it as the latest year a pinned release can legitimately carry.
+    public static func utcYear(ofEpoch epoch: Int) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.component(.year, from: Date(timeIntervalSince1970: TimeInterval(epoch)))
+    }
+
+    /// The deliberately small environment supplied to upstream generators.
+    /// `PATH` is the only host-derived value because `/usr/bin/env` needs it
+    /// to resolve `make`, `perl`, and the toolchain. Every behavior-altering
+    /// user variable is otherwise absent; in particular, `PERL5OPT` and
+    /// `PERL5LIB` cannot inject modules, `TZ` is pinned because `mkerr.pl`
+    /// reads raw `localtime()`, and `LC_ALL` keeps locale-sensitive output
+    /// stable.
+    public static func generationEnvironment(
+        sourceDateEpoch: Int,
+        pinYear: Int,
+        path: String
+    ) -> [String: String] {
+        [
+            "LC_ALL": "C",
+            "OSSL_COPYRIGHT_YEAR": String(pinYear),
+            "PATH": path,
+            "SOURCE_DATE_EPOCH": String(sourceDateEpoch),
+            "TZ": "UTC"
+        ]
+    }
 
     /// Algorithm-disable flag set. Each entry suppresses one OpenSSL feature
     /// area we don't ship. Must stay in sync with the `OPENSSL_NO_*` defines
@@ -63,6 +94,8 @@ public enum Configure {
         let rewrites: [(sources: String, upstream: String)] = [
             ("Sources/libcrypto/include/openssl/", "include/openssl/"),
             ("Sources/libcrypto/internal_include/include/crypto/", "include/crypto/"),
+            // OpenSSL 4.1 generates include/internal/{dsoerr,propertyerr}.h.
+            ("Sources/libcrypto/internal_include/include/internal/", "include/internal/"),
             ("Sources/libcrypto/src/crypto/", "crypto/"),
             ("Sources/libcrypto/providers/providers/", "providers/"),
         ]

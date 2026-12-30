@@ -11,7 +11,7 @@
  */
 
 #define PLATFORM "platform: darwin64-arm64-cc"
-#define DATE "built on: Tue Sep 29 13:57:30 2026 UTC"
+#define DATE "built on: Tue Dec  1 14:08:34 2026 UTC"
 
 /*
  * Generate compiler_flags as an array of individual characters. This is a
@@ -24,7 +24,5 @@ static const char compiler_flags[] = {
     'O','3',' ','-','W','a','l','l',' ','-','D','L','_','E','N','D',
     'I','A','N',' ','-','D','O','P','E','N','S','S','L','_','P','I',
     'C',' ','-','D','_','R','E','E','N','T','R','A','N','T',' ','-',
-    'D','O','P','E','N','S','S','L','_','B','U','I','L','D','I','N',
-    'G','_','O','P','E','N','S','S','L',' ','-','D','N','D','E','B',
-    'U','G','\0'
+    'D','N','D','E','B','U','G','\0'
 };
