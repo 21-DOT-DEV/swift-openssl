@@ -4,11 +4,11 @@
     @TitleHeading("Framework")
 }
 
-Modern Swift bindings for OpenSSL 3.x cryptographic primitives and the foundational OpenSSL runtime used by other Swift packages requiring OpenSSL.
+Modern Swift bindings for OpenSSL 4.x cryptographic primitives and the foundational OpenSSL runtime used by other Swift packages requiring OpenSSL.
 
 ## Overview
 
-`OpenSSL` is the idiomatic Swift face of this package. It wraps a vendored build of [OpenSSL 3.6.5](https://github.com/openssl/openssl) with a type-safe Swift 6.1 API that avoids leaking raw `OpaquePointer`s or `EVP_*` C handles through its public surface. The module runs on macOS 13+, iOS 16+, tvOS 16+, watchOS 9+, visionOS 1+, and Linux, and builds under Swift's strict concurrency (`swiftLanguageModes: [.v6]`).
+`OpenSSL` is the idiomatic Swift face of this package. It wraps a vendored build of [OpenSSL 4.1.1](https://github.com/openssl/openssl) with a type-safe Swift 6.1 API that avoids leaking raw `OpaquePointer`s or `EVP_*` C handles through its public surface. The module runs on macOS 13+, iOS 16+, tvOS 16+, watchOS 9+, visionOS 1+, and Linux, and builds under Swift's strict concurrency (`swiftLanguageModes: [.v6]`).
 
 Direct-use capabilities shipping today:
 
@@ -23,7 +23,7 @@ print(digest.hexString)
 // dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f
 
 print(SSL.versionString)
-// OpenSSL 3.6.5 29 Sep 2026
+// OpenSSL 4.1.1 1 Dec 2026
 ```
 
 ### Foundation Runtime for Swift Network-Crypto Stacks

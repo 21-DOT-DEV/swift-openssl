@@ -56,7 +56,7 @@ Parsing succeeds when the outer PEM frame is intact; the underlying DER is not s
 
 ### Auditing the Runtime OpenSSL Version
 
-``SSL/versionString`` exposes the value of [`OpenSSL_version(OPENSSL_VERSION)`](https://docs.openssl.org/3.6/man3/OpenSSL_version/) from the `libcrypto` runtime compiled into this package. Cross-reference the major/minor/patch triple against the [OpenSSL security advisories](https://www.openssl.org/news/vulnerabilities.html) before cutting a release build — the string is the canonical way to tell which CVE surface your deployed binary carries. Runtime auditing applies equally to transitive consumers: a package that depends on `swift-tor`, which depends on `swift-openssl`, sees the same linked runtime.
+``SSL/versionString`` exposes the value of [`OpenSSL_version(OPENSSL_VERSION)`](https://docs.openssl.org/4.1/man3/OpenSSL_version/) from the `libcrypto` runtime compiled into this package. Cross-reference the major/minor/patch triple against the [OpenSSL security advisories](https://www.openssl.org/news/vulnerabilities.html) before cutting a release build — the string is the canonical way to tell which CVE surface your deployed binary carries. Runtime auditing applies equally to transitive consumers: a package that depends on `swift-tor`, which depends on `swift-openssl`, sees the same linked runtime.
 
 @Snippet(path: "swift-openssl/Snippets/AuditingRuntimeVersion")
 

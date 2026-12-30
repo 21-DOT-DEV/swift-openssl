@@ -32,6 +32,7 @@ hazard.
 
 ## Reference
 
-Which upstream files map to which build inputs — the machinery this procedure
-operates on — is documented in
-[libcrypto-build-mapping.md](libcrypto-build-mapping.md).
+The current authoritative file selection lives in [`vendir.yml`](../../vendir.yml).
+For the original OpenSSL 3.x extraction analysis that shaped these rules, see
+[libcrypto-build-mapping.md](libcrypto-build-mapping.md) — a historical
+reference, not a current OpenSSL 4.x inventory.

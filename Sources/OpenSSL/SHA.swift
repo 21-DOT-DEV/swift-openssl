@@ -122,7 +122,7 @@ extension SHA256 {
     /// Produces a fixed 32-byte / 256-bit digest per
     /// [FIPS PUB 180-4](https://csrc.nist.gov/publications/detail/fips/180/4/final)
     /// by wrapping the legacy C routines
-    /// [`SHA256_Init`](https://docs.openssl.org/3.6/man3/SHA256_Init/),
+    /// [`SHA256_Init`](https://docs.openssl.org/4.1/man3/SHA256_Init/),
     /// `SHA256_Update`, and `SHA256_Final`. Typical uses: integrity
     /// checks over arbitrary payloads, HMAC-SHA256 key derivation, and
     /// content-addressed identifiers (JWT payload fingerprints, Nostr
