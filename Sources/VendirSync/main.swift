@@ -5,9 +5,9 @@
 //   1. PreSync clones (or refreshes) `.vendir-cache/openssl/` to the ref pinned
 //      in `scripts/vendir-upstream.json`, rejects reuse when the cached sha
 //      no longer matches the recorded pin, restores the tool-owned cache to a
-//      pristine checkout, then writes the resulting upstream sha + commit
-//      timestamp back to that file. The cache is the single shallow clone
-//      reused by every `vendir.yml` `directory:` source.
+//      pristine checkout, then verifies that the fetched upstream sha and both
+//      commit timestamp representations match that file exactly. The cache is
+//      the single shallow clone reused by every `vendir.yml` `directory:` source.
 //   2. `vendir sync` reads `vendir.yml` and copies filtered subsets of the
 //      cache into Sources/. Before this mutation begins, the vendored source
 //      roots are copied to a temporary backup so a failed mutation can be
@@ -70,9 +70,11 @@ enum ConfigurationFailure: Error, CustomStringConvertible {
     var description: String {
         switch self {
         case .missingCommittedAtEpoch:
-            "scripts/vendir-upstream.json missing committedAtEpoch (run default sync first)"
+            "scripts/vendir-upstream.json missing committedAtEpoch "
+                + "(add the reviewed epoch from `git show -s --format=%ct HEAD`; the pin ref must be immutable)"
         case .missingSHA:
-            "scripts/vendir-upstream.json missing sha (run default sync first)"
+            "scripts/vendir-upstream.json missing sha "
+                + "(add the reviewed sha from `git rev-parse HEAD`; the pin ref must be immutable)"
         }
     }
 }
@@ -92,6 +94,7 @@ struct RegenerationContext {
     var upstream: UpstreamConfig
     var currentSHA: String
     var sourceDateEpoch: Int
+    var pinYear: Int
     var copyMap: [(upstream: String, sourcesPath: String)]
 }
 
@@ -224,6 +227,7 @@ func loadRegenerationContext() throws -> RegenerationContext {
         upstream: upstream,
         currentSHA: currentSHA,
         sourceDateEpoch: epoch,
+        pinYear: Configure.utcYear(ofEpoch: epoch),
         copyMap: Configure.generatedFileMap(manifestText: manifestText)
     )
 }
@@ -270,7 +274,8 @@ do {
                 try Configure.installGeneratedArtifacts(
                     repoRoot: repoRoot,
                     artifactsURL: artifactsStagingURL,
-                    copyMap: context.copyMap
+                    copyMap: context.copyMap,
+                    pinYear: context.pinYear
                 )
             },
             rollbackMutatedSources: {

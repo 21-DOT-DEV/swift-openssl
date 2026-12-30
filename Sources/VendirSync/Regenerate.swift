@@ -13,8 +13,10 @@
 //   2. `./Configure <target> <flags…>` in the cache via its
 //      `#!/usr/bin/env perl` shebang (in-tree — matches the manual
 //      recipe's path conventions).
-//   3. `make <explicit generated-file targets>` with `SOURCE_DATE_EPOCH` set
-//      from the upstream commit timestamp so `buildinf.h` is deterministic.
+//   3. `make <explicit generated-file targets>` in a minimal deterministic
+//      environment: `SOURCE_DATE_EPOCH` from the upstream commit timestamp,
+//      `OSSL_COPYRIGHT_YEAR` from its UTC year, `TZ=UTC` for generators that
+//      still read raw localtime(), and no Perl/user-environment injection.
 //   4. Stage the small generated-artifact set outside the cache and restore
 //      the cache with `git reset --hard` + `git clean -fdx`, so vendir
 //      consumes only the pristine upstream tree rather than Makefile
@@ -22,11 +24,13 @@
 //   5. Only after those steps succeed does the caller mutate Sources/.
 //      Configure or make failure therefore leaves the working tree untouched.
 //   6. Copy each staged generated file → Sources/ at the path recorded in
-//      `scripts/vendir-preserve.txt`.
+//      `scripts/vendir-preserve.txt`, clamping copyright years and replacing
+//      the destination atomically while preserving file metadata.
 //
-// Pure-logic portions (algorithm flag list, target string, path rewrites,
-// manifest parsing) live in VendirSyncLib's `Configure.swift` so they're
-// unit-testable without invoking external processes.
+// Pure-logic portions (algorithm flag list, target string, UTC-year
+// conversion, deterministic generation environment, path rewrites, manifest
+// parsing) live in VendirSyncLib's `Configure.swift` so they're unit-testable
+// without invoking external processes.
 
 import Foundation
 
@@ -98,20 +102,13 @@ extension Configure {
     private static func copyGeneratedArtifacts(
         from sourceRoot: URL,
         to destinationRoot: URL,
-        copyMap: [(upstream: String, sourcesPath: String)]
+        copyMap: [(upstream: String, sourcesPath: String)],
+        pinYear: Int
     ) throws {
-        let fileManager = FileManager.default
         for (upstream, sourcesPath) in copyMap {
             let src = sourceRoot.appendingPathComponent(upstream)
             let dst = destinationRoot.appendingPathComponent(sourcesPath)
-            try fileManager.createDirectory(
-                at: dst.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            if fileManager.fileExists(atPath: dst.path) {
-                try fileManager.removeItem(at: dst)
-            }
-            try fileManager.copyItem(at: src, to: dst)
+            try CopyrightClamp.writeClampedCopyOfFile(at: src, to: dst, pinYear: pinYear)
         }
     }
 
@@ -130,27 +127,35 @@ extension Configure {
         consoleWrite("[regen build 1/4] restoring cache (git reset + clean)")
         try cleanCache(cacheURL: cacheURL)
 
-        consoleWrite("[regen build 2/4] running ./Configure \(target) + \(flags.count) flags")
+        let pinYear = Configure.utcYear(ofEpoch: sourceDateEpoch)
+        let hostPath = ProcessInfo.processInfo.environment["PATH"]
+            ?? "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
+        let generationEnvironment = Configure.generationEnvironment(
+            sourceDateEpoch: sourceDateEpoch,
+            pinYear: pinYear,
+            path: hostPath
+        )
+
+        consoleWrite("[regen build 2/4] running ./Configure \(target) + \(flags.count) flags with pinned generation environment")
         // Invoke ./Configure directly via its `#!/usr/bin/env perl` shebang —
         // matches OpenSSL's documented invocation. ProcessCapture drains the
         // pipe while Configure runs so verbose output cannot deadlock it.
         let configureResult = try ProcessCapture.run(
             executableURL: cacheURL.appendingPathComponent("Configure"),
             arguments: [target] + flags,
-            currentDirectoryURL: cacheURL
+            currentDirectoryURL: cacheURL,
+            environment: generationEnvironment
         )
         guard configureResult.status == 0 else {
             throw RegenerateFailure.configureFailed(status: configureResult.status, output: configureResult.output)
         }
 
-        consoleWrite("[regen build 3/4] make-ing \(copyMap.count) generated files (SOURCE_DATE_EPOCH=\(sourceDateEpoch))")
-        var environment = ProcessInfo.processInfo.environment
-        environment["SOURCE_DATE_EPOCH"] = String(sourceDateEpoch)
+        consoleWrite("[regen build 3/4] make-ing \(copyMap.count) generated files (SOURCE_DATE_EPOCH=\(sourceDateEpoch), OSSL_COPYRIGHT_YEAR=\(pinYear), TZ=UTC)")
         let makeResult = try ProcessCapture.run(
             tool: "make",
             arguments: copyMap.map { $0.upstream },
             currentDirectoryURL: cacheURL,
-            environment: environment
+            environment: generationEnvironment
         )
         guard makeResult.status == 0 else {
             throw RegenerateFailure.makeFailed(status: makeResult.status, output: makeResult.output)
@@ -167,10 +172,11 @@ extension Configure {
     static func installGeneratedArtifacts(
         repoRoot: URL,
         artifactsURL: URL,
-        copyMap: [(upstream: String, sourcesPath: String)]
+        copyMap: [(upstream: String, sourcesPath: String)],
+        pinYear: Int
     ) throws {
-        consoleWrite("[regen install] copying \(copyMap.count) artifacts into Sources/")
-        try copyGeneratedArtifacts(from: artifactsURL, to: repoRoot, copyMap: copyMap)
+        consoleWrite("[regen install] copying \(copyMap.count) artifacts into Sources/ (copyright clamp year \(pinYear))")
+        try copyGeneratedArtifacts(from: artifactsURL, to: repoRoot, copyMap: copyMap, pinYear: pinYear)
     }
 }
 
