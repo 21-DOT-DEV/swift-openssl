@@ -1,0 +1,83 @@
+name: Vendored OpenSSL Reproducibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  regenerate:
+    name: Reproduce vendored OpenSSL
+    runs-on: ubuntu-latest
+    container: swift:6.1-jammy
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VENDIR_PIN_FILE: Development/Vendoring/openssl-upstream.json
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            curl \
+            jq
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Install pinned vendir
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64) platform=linux-amd64 ;;
+            aarch64|arm64) platform=linux-arm64 ;;
+            *) echo "unsupported vendir architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+
+          vendir_url="$(jq -r --arg platform "$platform" '.vendir.platforms[$platform].url // empty' "$VENDIR_PIN_FILE")"
+          vendir_sha="$(jq -r --arg platform "$platform" '.vendir.platforms[$platform].sha256 // empty' "$VENDIR_PIN_FILE")"
+          if [ -z "$vendir_url" ] || [ -z "$vendir_sha" ]; then
+            echo "missing vendir pin for $platform in $VENDIR_PIN_FILE" >&2
+            exit 1
+          fi
+
+          curl -fsSL --retry 3 -o /tmp/vendir "$vendir_url"
+          printf '%s  %s\n' "$vendir_sha" /tmp/vendir | sha256sum -c -
+          install -m 0755 /tmp/vendir /usr/local/bin/vendir
+          vendir version
+
+      - name: Regenerate vendored OpenSSL
+        run: |
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+          swift run VendirSync --regenerate
+
+      - name: Require an exactly clean tree
+        run: |
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=safe.directory
+          export GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE"
+
+          status_file="$(mktemp)"
+          if ! git status --porcelain=v1 --untracked-files=all >"$status_file"; then
+            echo "git status failed; refusing to treat an unreadable tree as clean" >&2
+            rm -f "$status_file"
+            exit 1
+          fi
+
+          if [ -s "$status_file" ]; then
+            echo "vendored OpenSSL regeneration is not reproducible; git status follows" >&2
+            cat "$status_file" >&2
+            rm -f "$status_file"
+            exit 1
+          fi
+
+          rm -f "$status_file"

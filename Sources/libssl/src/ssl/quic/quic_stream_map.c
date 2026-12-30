@@ -94,6 +94,8 @@ int ossl_quic_stream_map_init(QUIC_STREAM_MAP *qsm,
     QUIC_CHANNEL *ch)
 {
     qsm->map = lh_QUIC_STREAM_new(hash_stream, cmp_stream);
+    if (qsm->map == NULL)
+        return 0;
     qsm->active_list.prev = qsm->active_list.next = &qsm->active_list;
     qsm->accept_list.prev = qsm->accept_list.next = &qsm->accept_list;
     qsm->ready_for_gc_list.prev = qsm->ready_for_gc_list.next
@@ -123,6 +125,8 @@ static void release_each(QUIC_STREAM *stream, void *arg)
 
 void ossl_quic_stream_map_cleanup(QUIC_STREAM_MAP *qsm)
 {
+    if (qsm->map == NULL)
+        return;
     lh_QUIC_STREAM_set_down_load(qsm->map, 0);
     ossl_quic_stream_map_visit(qsm, release_each, qsm);
 
@@ -293,9 +297,30 @@ static ossl_unused int qsm_send_part_permits_gc(const QUIC_STREAM *qs)
     }
 }
 
+static int qsm_recv_part_is_terminal(const QUIC_STREAM *qs)
+{
+    switch (qs->recv_state) {
+    case QUIC_RSTREAM_STATE_DATA_RECVD:
+    case QUIC_RSTREAM_STATE_DATA_READ:
+    case QUIC_RSTREAM_STATE_RESET_RECVD:
+    case QUIC_RSTREAM_STATE_RESET_READ:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static int qsm_ready_for_gc(QUIC_STREAM_MAP *qsm, QUIC_STREAM *qs)
 {
-    int recv_stream_fully_drained = 0; /* TODO(QUIC FUTURE): Optimisation */
+    /*
+     * Once the receive part has reached a terminal state (all data received
+     * or the peer reset the stream) there is nothing more the peer can send
+     * which we need to track, so we do not need to wait for STOP_SENDING to
+     * be acknowledged. Note that STOP_SENDING may never be sent at all in
+     * this case (e.g. if the peer's RESET_STREAM arrives first), so waiting
+     * for it would leak the stream for the lifetime of the connection.
+     */
+    int recv_stream_fully_drained = qsm_recv_part_is_terminal(qs);
 
     /*
      * If sstream has no FIN, we auto-reset it at marked-for-deletion time, so

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "openssl": {
-    "version": "3.6.5",
-    "informationalTag": "openssl-3.6.5",
+    "version": "4.1.1",
+    "informationalTag": "openssl-4.1.1",
     "archive": {
-      "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.5/openssl-3.6.5.tar.gz",
-      "signatureUrl": "https://github.com/openssl/openssl/releases/download/openssl-3.6.5/openssl-3.6.5.tar.gz.asc",
-      "sha256": "a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98"
+      "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz",
+      "signatureUrl": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz.asc",
+      "sha256": "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
     },
     "signing": {
       "pinnedPrimaryFingerprint": "B146647E45A7B33947AB226B2A2C87D161692D40",
@@ -45,8 +45,7 @@
         "no-ml-kem",
         "no-slh-dsa",
         "no-ec_nistp_64_gcc_128",
-        "no-padlockeng",
-        "no-afalgeng"
+        "no-padlockeng"
       ]
     }
   },

@@ -17,9 +17,10 @@ Every run has three operational phases before its mode-specific completion:
 
 1. **PreSync** — clones (or refreshes) `.vendir-cache/openssl/` to the ref
    pinned in [`vendir-upstream.json`](../../scripts/vendir-upstream.json),
-   refuses to reuse a same-ref cache whose sha no longer matches the recorded
-   pin, resets the tool-owned cache to a pristine checkout, then captures the
-   resulting upstream sha + commit timestamp.
+   re-clones a same-ref cache whose sha no longer matches the recorded pin,
+   resets the tool-owned cache to a pristine checkout, then verifies that the
+   resulting upstream sha and both commit timestamp representations match the
+   pin exactly.
 2. **Vendir sync** — invokes `vendir sync` against
    [`vendir.yml`](../../vendir.yml), which copies filtered subsets of the
    cache into `Sources/libcrypto/` and `Sources/libssl/`. Before this mutation
@@ -27,14 +28,20 @@ Every run has three operational phases before its mode-specific completion:
    failure can restore the exact pre-run tree.
 3. **Restore** — in default mode, runs `git restore --source=HEAD --worktree`
    against every path listed in
-   [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) (106 files: 102
+   [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) (245 files: 241
    configure-generated artifacts + 4 Placeholder stubs that vendir would
    otherwise wipe). The worktree-only form deliberately does not rewrite the
    index. In `--regenerate` mode, restores only the 4 Placeholder stubs
    because the generated artifacts are rebuilt fresh.
 
 In `--regenerate` mode, OpenSSL's Configure + make run against the cache
-*before* the vendir mutation phase. The small generated-artifact set is then
+*before* the vendir mutation phase. Generation uses a deliberately minimal
+environment: the pinned commit's UTC timestamp as `SOURCE_DATE_EPOCH`, its UTC
+year as `OSSL_COPYRIGHT_YEAR`, `TZ=UTC` for generators that still read raw
+`localtime()`, `LC_ALL=C`, and no user-controlled Perl variables such as
+`PERL5OPT` or `PERL5LIB`. Installation then passes every generated file
+through `CopyrightClamp`, which lowers any later wall-clock copyright year to
+the pin year without raising older years. The small generated-artifact set is
 staged outside the cache and the cache is restored to pristine upstream
 contents, so vendir cannot copy Makefile byproducts through its broad
 upstream-source include patterns. A template or flag failure leaves the
@@ -54,13 +61,13 @@ the error message prints its path for manual recovery.
 swift run VendirSync
 
 # Bump upstream version
-$EDITOR vendir.yml                                    # change ref:
-$EDITOR scripts/vendir-upstream.json                          # change ref to match
+$EDITOR scripts/vendir-upstream.json                  # change immutable ref + reviewed sha/commit timestamp
+# Edit vendir.yml only when upstream file selection changes.
 swift run VendirSync                                  # → drift error
 swift run VendirSync --regenerate                     # produces new artifacts
 git status --short                                    # review, including untracked additions
-git add vendir.yml scripts/vendir-upstream.json scripts/vendir-preserve.txt \
-    Sources/libcrypto Sources/libssl                  # extend with deliberate repair paths
+git add scripts/vendir-upstream.json scripts/vendir-preserve.txt \
+    Sources/libcrypto Sources/libssl                  # add vendir.yml if file selection changed
 git status --short                                    # no intended addition stays untracked
 git diff --cached                                     # verify exactly what will be committed
 git commit -m "Bump openssl to <new-tag>"
@@ -80,9 +87,9 @@ swift run VendirSync
 Expected output:
 
 ```
-[1/3] PreSync: cache already at openssl-3.6.5, skipping fetch
+[1/3] PreSync: cache already at openssl-4.1.1, skipping fetch
 [2/3] vendir sync
-[3/3] restore: 106 preserved path(s) from vendir-preserve.txt
+[3/3] restore: 245 preserved path(s) from scripts/vendir-preserve.txt
 [4/4] drift check: upstream sha matches last regenerate
 VendirSync: done
 ```
@@ -96,41 +103,55 @@ how you know it's working correctly.
 End-to-end procedure for going from `openssl-X.Y.Z` to `openssl-A.B.C`:
 
 ```bash
-# 1. Edit both pin locations
-sed -i.bak 's|openssl-X.Y.Z|openssl-A.B.C|' vendir.yml
-sed -i.bak 's|openssl-X.Y.Z|openssl-A.B.C|' scripts/vendir-upstream.json
-rm vendir.yml.bak scripts/vendir-upstream.json.bak
+# 1. Resolve the tag's reviewed commit evidence in a scratch clone
+git ls-remote https://github.com/openssl/openssl \
+    'refs/tags/openssl-A.B.C^{}'               # remote sha cross-check
+work=$(mktemp -d) && git clone --depth 1 --branch openssl-A.B.C \
+    https://github.com/openssl/openssl "$work/openssl"
+git -C "$work/openssl" rev-parse HEAD                 # sha
+TZ=UTC git -C "$work/openssl" show -s --format=%cd \
+    --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD      # committedAt
+git -C "$work/openssl" show -s --format=%ct HEAD      # committedAtEpoch
 
-# 2. Run sync — PreSync re-clones the cache at the new ref;
+# 2. Edit the pin: ref, sha, committedAt, and committedAtEpoch in
+#    scripts/vendir-upstream.json. The ref must be an immutable tag, not a
+#    moving branch. PreSync fetches the ref, verifies sha and both commit
+#    timestamp representations exactly, and refuses to rewrite them. Edit
+#    vendir.yml only when the new upstream's file selection changes.
+$EDITOR scripts/vendir-upstream.json
+
+# 3. Run sync — PreSync re-clones the cache at the new ref;
 #    drift check fires because lastRegenSha != new sha
 swift run VendirSync                  # exits 1 with drift message
 
-# 3. Regenerate configure-generated artifacts at the new upstream
+# 4. Regenerate configure-generated artifacts at the new upstream
 swift run VendirSync --regenerate     # exits 0; updates lastRegenSha
 
-# 4. Verify
+# 5. Verify
 swift build && swift test
 
-# 5. Review status first — upstream bumps often add untracked files that
+# 6. Review status first — upstream bumps often add untracked files that
 #    neither `git diff` nor `git commit -am` will include
 git status --short
 
-# 6. Stage the mechanical bump and any deliberate repair paths explicitly;
+# 7. Stage the mechanical bump and any deliberate repair paths explicitly;
 #    then confirm no intended addition remains untracked
-git add vendir.yml scripts/vendir-upstream.json scripts/vendir-preserve.txt \
+git add scripts/vendir-upstream.json scripts/vendir-preserve.txt \
     Sources/libcrypto Sources/libssl
+# Add vendir.yml too when the bump changed file-selection rules.
 git status --short
 
-# 7. Inspect exactly what will be committed
+# 8. Inspect exactly what will be committed
 git diff --cached
 
-# 8. Commit
+# 9. Commit
 git commit -m "Bump openssl to A.B.C"
 ```
 
-If `swift build` fails during step 4 with missing identifiers (e.g.,
-`OSSL_CMP_PKISTATUS_*`), check whether upstream added a `.h.in` or `.c.in`
-template whose output is absent from `vendir-preserve.txt`; add it and rerun
+If `swift build` fails during step 5 with missing identifiers (e.g.,
+`OSSL_CMP_PKISTATUS_*`), check whether upstream added a generated-file
+template whose output is absent from `vendir-preserve.txt` (`.h.in`, `.c.in`,
+or `.inc.in`); add it and rerun
 `--regenerate`. Otherwise, an algorithm-flag mismatch between
 `Configure.flags` and the new upstream's expectations may need investigation
 in [`Sources/VendirSync/Regenerate.swift`](Regenerate.swift).
@@ -144,8 +165,8 @@ sync-and-regenerate runbook itself.
 
 ### Adding a new configure-generated file
 
-If a newer OpenSSL release introduces a new `.h.in` or `.c.in` template
-that the build needs:
+If a newer OpenSSL release introduces a new generated-file template
+(`.h.in`, `.c.in`, or `.inc.in`) that the build needs:
 
 1. Add its expected post-extraction path to
    [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) (in the appropriate
@@ -174,7 +195,7 @@ clone HEAD) against the `lastRegenSha` field in `vendir-upstream.json`:
 | `sha == lastRegenSha` | Prints "drift check: upstream sha matches last regenerate". | 0 |
 | `sha != lastRegenSha` | Prints both shas + "Run `swift run VendirSync --regenerate`". | 1 |
 
-The drift check is the safety net catching the "I bumped vendir.yml's ref
+The drift check is the safety net catching the "I bumped the sidecar ref
 but forgot to regenerate" failure mode. It leverages git's tree hashing —
 no parallel hash snapshot file is maintained.
 
@@ -182,8 +203,8 @@ no parallel hash snapshot file is maintained.
 
 | File | Owner | Lifecycle |
 |---|---|---|
-| [`vendir.yml`](../../vendir.yml) | vendir CLI | Hand-edited on bumps. Read by `vendir sync` directly. |
-| [`vendir-upstream.json`](../../scripts/vendir-upstream.json) | VendirSync | `url`/`ref` hand-edited on bumps. `sha`, `committedAt`, `committedAtEpoch`, `lastRegenSha` machine-written. |
+| [`vendir.yml`](../../vendir.yml) | vendir CLI | Hand-edited when upstream file selection changes. Read by `vendir sync` directly; the upstream pin does not live here because the source is the tool-managed `directory:` cache. |
+| [`vendir-upstream.json`](../../scripts/vendir-upstream.json) | Hand-curated pin + VendirSync | `url`/`ref`/`sha`/`committedAt`/`committedAtEpoch` hand-edited from reviewed upstream evidence on bumps; `ref` is expected to name an immutable tag, and PreSync cross-checks both timestamp representations against the fetched commit. `lastRegenSha` machine-written after successful regeneration. Optional legacy `fetchedAt` is never rewritten. |
 | [`vendir-preserve.txt`](../../scripts/vendir-preserve.txt) | Hand-curated | Adjusted only when upstream's generated set changes (rare). |
 | `vendir.lock.yml` | vendir CLI | Auto-generated, gitignored. Information-free under `directory:` source — real provenance lives in `vendir-upstream.json`. |
 | `.vendir-cache/openssl/` | PreSync | Gitignored. Single shallow clone reused by all `directory:` sources in vendir.yml; reset and cleaned before every use, re-cloned when the ref or recorded sha no longer matches. |
@@ -197,14 +218,15 @@ Library + thin executable shell:
 ```
 Sources/
 ├── VendirSyncLib/                ← testable logic + small process helpers
-│   ├── UpstreamConfig.swift      ← Codable schema + driftState
-│   ├── Configure.swift           ← target, flags, path rewrites, manifest logic
+│   ├── UpstreamConfig.swift      ← Codable schema + drift/pin validation
+│   ├── Configure.swift           ← target, flags, generation environment, manifest logic
 │   ├── ManagedSourcesBackup.swift ← exact source-root snapshot, restore, discard
 │   ├── RegenerationWorkflow.swift ← mutation ordering + rollback policy
+│   ├── CopyrightClamp.swift       ← copyright normalization + atomic artifact install
 │   └── ProcessCapture.swift      ← deadlock-safe output capture
 └── VendirSync/                   ← executable shell, process orchestration
     ├── main.swift                ← entry point, helpers, argument parsing
-    ├── PreSync.swift             ← git clone/fetch/timestamp capture
+    ├── PreSync.swift             ← git clone/fetch + pin verification
     └── Regenerate.swift          ← Configure + make orchestration
 ```
 
@@ -212,16 +234,26 @@ Logic lives in `VendirSyncLib` so it can be exercised by unit tests
 without invoking the real vendir, Configure, or make pipeline. Tests in
 [`Tests/VendirSyncLibTests/`](../../Tests/VendirSyncLibTests/) cover:
 
-- `UpstreamConfig` decode/round-trip, both no-baseline shapes, and the
-  match/drifted `driftState` outcomes.
+- `UpstreamConfig` decode/round-trip, both no-baseline shapes, the
+  match/drifted `driftState` outcomes, and every exact pin-validation
+  mismatch shape (sha, commit epoch, stale/malformed/missing ISO timestamp).
+  Equivalent numeric-offset ISO representations are accepted semantically.
 - `Configure.upstreamPath` for each prefix-rewrite rule.
 - `Configure.parsePreserveManifest` against synthetic + the real
   production manifest.
-- `Configure.generatedFileMap` produces the expected 102 entries and does
+- `Configure.generatedFileMap` produces the expected 241 entries and does
   not reintroduce generated `mlx_` artifacts that vendir's algorithm filters
   exclude.
 - `Configure.restorePaths` for both restore modes, including the production
   manifest's four-entry regenerate selection.
+- `Configure.utcYear` at the UTC year boundary and the exact deterministic
+  generation environment, including pinned `TZ` and omitted Perl injection
+  variables.
+- `CopyrightClamp` rewrites only copyright-bearing lines, clamps future
+  years and hyphen/en-dash/em-dash ranges down to the pin year without
+  raising older years, and preserves CRLF, BOM-bearing UTF-8, or non-UTF-8
+  input. Its install path preserves the source POSIX mode and fails closed
+  for non-regular-file sources such as directories and symlinks.
 - `ManagedSourcesBackup` restores the exact pre-mutation tree, removes a
   managed root that was absent when the snapshot was taken, discards its
   temporary copy, and reports the retained path when restore fails.
@@ -265,9 +297,10 @@ source roots have been manually recovered or the failure has been reviewed.
 Do not discard it merely because the command exited nonzero.
 
 Abandoning the attempt after a successful automatic rollback normally means
-reverting only the non-source inputs: the pin files (`vendir.yml` and
-`scripts/vendir-upstream.json`) may already describe the new upstream, and
-related workflows may also have edited `scripts/vendir-preserve.txt` or
+reverting only the non-source inputs: the pin file
+(`scripts/vendir-upstream.json`) may already describe the new upstream, and
+related workflows may also have edited `vendir.yml`,
+`scripts/vendir-preserve.txt`, or
 `Sources/VendirSyncLib/Configure.swift`. When the attempt began from a clean
 HEAD and nothing has been staged, that narrower rollback shape is:
 
@@ -293,6 +326,15 @@ git clean -nd Sources/libcrypto Sources/libssl  # review what will be removed
 git clean -fd Sources/libcrypto Sources/libssl
 ```
 
+### PreSync reports a fetched-commit mismatch
+
+`scripts/vendir-upstream.json` does not match the commit the pinned ref
+resolves to, or its two commit-timestamp representations disagree with that
+commit. The tool prints each mismatching pinned value beside the fetched or
+canonical replacement, then exits without rewriting the file. Resolve the
+immutable tag's evidence again with the commands in the bump procedure above
+and correct `sha`, `committedAt`, and `committedAtEpoch` in a reviewed edit.
+
 ### Drift check fires but no upstream change happened
 
 `vendir-upstream.json`'s `sha` field was somehow updated without
@@ -312,7 +354,7 @@ delete: `rm -rf .vendir-tmp-*/`. They're already gitignored.
 
 ### Default sync wiped my `--regenerate` output
 
-Expected. The default sync's restore step pulls all 106 preserve-list
+Expected. The default sync's restore step pulls all 245 preserve-list
 paths from git HEAD, overwriting un-committed `--regenerate` output. The
 intended workflow is: run `--regenerate`, review the diff, commit. Don't
 run a default sync between regenerate and commit.
@@ -344,7 +386,7 @@ the `.vendir-cache/` checkout. Routine syncs restore the committed copies via
 - `Sources/libcrypto/include/openssl/*.h` — headers generated from `.h.in` templates (`cmp.h`, `ssl.h`, `asn1.h`, `bio.h`, `x509.h`, etc.)
 - `Sources/libcrypto/src/crypto/buildinf.h` — build info (compiler, date, platform)
 - `Sources/libcrypto/providers/providers/fips/include/fips/fipsindicator.h` — FIPS indicator macros
-- Generated `.c` and `.inc` files under `providers/` — produced from `.c.in` templates or OpenSSL's parameter-name generators
+- Generated `.c` and `.inc` files under `providers/` — produced from `.c.in` / `.inc.in` templates or OpenSSL's parameter-name generators
 
 **Never commit Configure outputs anywhere but `Sources/libcrypto/`.**
 

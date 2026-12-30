@@ -25,7 +25,7 @@ extension RSA {
     /// the resulting value can be shared across actors and tasks safely.
     /// The underlying C API that will eventually consume these values is
     /// documented in
-    /// [`PEM_read_bio_PrivateKey(3)`](https://docs.openssl.org/3.6/man3/PEM_read_bio_PrivateKey/).
+    /// [`PEM_read_bio_PrivateKey(3)`](https://docs.openssl.org/4.1/man3/PEM_read_bio_PrivateKey/).
     ///
     /// Today this type is primarily a typed wrapper for key material
     /// flowing through application code. It is produced by

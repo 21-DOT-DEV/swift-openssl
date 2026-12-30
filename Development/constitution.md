@@ -4,7 +4,7 @@
 
 This constitution governs the **swift-openssl** package, a Swift package providing modern, type-safe bindings for OpenSSL cryptographic operations using Swift's C interoperability.
 
-**Scope**: This repository only. Covers the `OpenSSL` Swift wrapper module and its underlying C targets (`libcrypto`, `libssl`), plus the vendored OpenSSL 3.x source managed via vendir (`vendir.yml` + the `VendirSync` tool).
+**Scope**: This repository only. Covers the `OpenSSL` Swift wrapper module and its underlying C targets (`libcrypto`, `libssl`), plus the vendored OpenSSL 4.x source managed via vendir (`vendir.yml` + the `VendirSync` tool).
 
 **Philosophy**: Principles are technology-agnostic where possible. This is a cryptographic library wrapping a battle-tested C implementation — correctness, safety, and API clarity take precedence over features.
 
@@ -14,14 +14,14 @@ This constitution governs the **swift-openssl** package, a Swift package providi
 
 ### I. Scope & swift-crypto Alignment
 
-**Statement**: The package MUST provide Swift-native, type-safe bindings for OpenSSL cryptographic operations, matching swift-crypto's API style where applicable. OpenSSL 3.x is the sole cryptographic backend.
+**Statement**: The package MUST provide Swift-native, type-safe bindings for OpenSSL cryptographic operations, matching swift-crypto's API style where applicable. OpenSSL 4.x is the sole cryptographic backend.
 
 **Rationale**: A familiar API design (inspired by swift-crypto) lowers adoption friction and reduces misuse. Using OpenSSL as the sole backend avoids fragmentation and leverages its extensive algorithm support and audit history.
 
 **Practices**:
 - **MUST** provide high-level Swift APIs for OpenSSL cryptographic operations (hashing, HMAC, HKDF, AEAD, RSA-PSS, X.509, CT)
 - **MUST** align API naming and patterns with swift-crypto conventions where applicable
-- **MUST** use OpenSSL 3.x as the sole source of cryptographic primitives
+- **MUST** use OpenSSL 4.x as the sole source of cryptographic primitives
 - **MUST** maintain zero runtime dependencies beyond OpenSSL C bindings
 - **MUST NOT** add Swift dependencies without constitutional review and explicit justification
 - **MUST NOT** implement novel, unreviewed cryptographic constructions outside of OpenSSL
@@ -190,9 +190,9 @@ This constitution governs the **swift-openssl** package, a Swift package providi
 
 ### OpenSSL Vendoring (vendir)
 
-**Purpose**: The vendored OpenSSL source — currently the 3.x series — is copied into this repository from upstream OpenSSL and requires careful governance, stated here as the end-state the transition notice below qualifies: every input pinned in reviewable metadata, provenance cryptographically verified before use, and the vendored trees reproducible byte-for-byte from the pinned inputs.
+**Purpose**: The vendored OpenSSL source — currently the 4.x series — is copied into this repository from upstream OpenSSL and requires careful governance, stated here as the end-state the transition notice below qualifies: every input pinned in reviewable metadata, provenance cryptographically verified before use, and the vendored trees reproducible byte-for-byte from the pinned inputs.
 
-**Transition notice**: The vendoring procedure is mid-migration between two operational shapes, and this section is written so the charter never describes a process that does not exist. Of the Update Procedures below, exactly the first three — signature-verified provenance, the archive hash pin, and production through the plain-command runbook — are end-state norms the current tooling cannot satisfy: they bind in full for every vendoring operation once the documented plain-command runbook (`Development/Guides/`) is in force, and only then. Everything else in this section — the Algorithm Selection Policy and the remaining Update Procedures disciplines — binds today; nothing in this notice suspends it. One of those remaining disciplines is new rather than continued: the prohibition on editing files inside the vendored trees by hand, which elevates long-standing operational practice into the charter — it binds today exactly as the others do, and the current trees comply, the only project-owned files inside them being the placeholder stubs the carve-out names. Until the runbook is in force, interim vendoring operations follow the existing documented procedure — `swift run VendirSync` for a version update, with `swift run VendirSync --regenerate` mandatory after every upstream bump, exactly as before this amendment: the tool's own drift check refuses a bumped reference until regeneration runs, so no conditional narrowing of that obligation can describe a procedure that completes. This procedure half of the notice retires when the migration specified in `Development/Specs/002-openssl-4-migration` completes the tool's removal. Separately, the backend-version wording throughout this charter continues to describe OpenSSL 3.x for exactly as long as `main` vends 3.x: the move to the OpenSSL 4.x series is a specified, approved migration whose completion re-amends that wording, so the current wording is a fact about the present rather than a constraint on the migration — and this second half of the notice outlives the first, retiring only when that re-amendment lands.
+**Transition notice**: The vendoring procedure is mid-migration between two operational shapes, and this section is written so the charter never describes a process that does not exist. Of the Update Procedures below, exactly the first three — signature-verified provenance, the archive hash pin, and production through the plain-command runbook — are end-state norms the current tooling cannot satisfy: they bind in full for every vendoring operation once the documented plain-command runbook (`Development/Guides/`) is in force, and only then. Everything else in this section — the Algorithm Selection Policy and the remaining Update Procedures disciplines — binds today; nothing in this notice suspends it. The prohibition on editing files inside the vendored trees by hand elevates long-standing operational practice into the charter — it binds today exactly as the others do, and the current trees comply, the only project-owned files inside them being the placeholder stubs the carve-out names. Until the runbook is in force, vendoring operations follow the existing documented procedure — `swift run VendirSync` for a version update, with `swift run VendirSync --regenerate` mandatory after every upstream bump: the tool's own drift check refuses a bumped reference until regeneration runs, so no conditional narrowing of that obligation can describe a procedure that completes. This notice retires when the deferred vendoring-procedure migration replaces `VendirSync` with the runbook.
 
 **Algorithm Selection Policy**:
 - **MUST** disable legacy ciphers (RC5, RC2, IDEA, BF, CAST, SEED, Camellia)
@@ -231,7 +231,7 @@ This constitution governs the **swift-openssl** package, a Swift package providi
 - **visionOS** 1+ (arm64)
 - **Linux** (x86_64, arm64)
 
-### Current Stack (2026-04-19)
+### Current Stack (2026-12-28)
 
 **Language**: Swift 6.1
 **Build**: Swift Package Manager (SPM)
@@ -239,8 +239,9 @@ This constitution governs the **swift-openssl** package, a Swift package providi
 **CI**: GitHub Actions on `macos-26` + `ubuntu-latest`
  - `apple-builds.yml` — macOS `swift test` + iOS/tvOS/watchOS/visionOS xcodebuild
  - `docker-builds.yml` — Linux smoke via `docker build .`
+ - `vendored-openssl-reproducibility.yml` — Linux clean-tree regeneration gate
 **Linting**: TODO — SwiftLint + SwiftFormat setup required before Phase 2
-**OpenSSL**: `openssl-3.6.5` (vendored via vendir; pin in `vendir.yml`)
+**OpenSSL**: `openssl-4.1.1` (vendored via vendir; pin in `scripts/vendir-upstream.json`)
 
 ### Products
 
@@ -386,11 +387,12 @@ Changes affecting cryptographic behavior require additional scrutiny:
 
 ## Version History
 
-**Version**: 1.3.0
+**Version**: 2.0.0
 **Ratified**: 2026-03-14
-**Last Amended**: 2026-12-18
+**Last Amended**: 2026-12-28
 
 **Changelog**:
+- **2.0.0** (2026-12-28): Major backend-governance amendment. The sole cryptographic backend requirement moves from OpenSSL 3.x to OpenSSL 4.x as the vendored backend moves to `openssl-4.1.1`; the old and new obligations are not backward-compatible with each other even though the broader OpenSSL-only principle continues. The plain-command vendoring runbook remains the deferred end-state and `VendirSync` remains the documented interim procedure, with the transition notice narrowed to that unfinished procedure migration. No algorithm-selection, secret-handling, platform-support, or security-review requirement is weakened.
 - **1.3.0** (2026-12-18): Materially refined vendoring guidance, no principle changes. The runbook-production requirement's flat prohibition on project-specific executables is corrected into the distinction the migration's design review established: what the charter forbids is project-specific *orchestration* of the vendoring pipeline, and what it admits is the one small committed validation helper the runbook names — reviewed source compiled on use, performing no pipeline step, its boundary stated as mechanical fact rather than aspiration: it spawns no subprocess, takes the evidence it evaluates as command-line arguments — file paths and the verifying process's exit status — writes no file at all, and emits only the verdict on its standard streams — acceptance on standard output, refusal and usage diagnoses on standard error — together with its exit code — because strict machine-format parsing is exactly where shell string manipulation is unfit for a fail-closed security gate, and a blanket prohibition would have forced that parsing into the documented commands themselves. The auditability principle the original wording served is unchanged: every pipeline step remains a copy-pasteable plain command a reviewer reads line by line, and the helper's invocations are among them. The end-state norms remain gated on the runbook being in force exactly as 1.2.0 established; nothing already binding is altered.
 - **1.2.0** (2026-12-13): Materially expanded vendoring guidance, no principle changes. The vendoring-procedure requirements are rewritten for the plain-command runbook end-state specified in `Development/Specs/002-openssl-4-migration` — OpenPGP-verified provenance against the pinned OpenSSL signing key, hash-pinned reviewable inputs, byte-for-byte reproducibility, no project-specific vendoring executable — and one immediately-binding discipline is newly elevated into the charter rather than carried over: the prohibition on editing files inside the vendored trees by hand, long-standing operational practice recorded as a rule, with explicit transitional language covering both in-flight transitions: `VendirSync` remains operational until the runbook is in force and the tool is retired, and the backend-version wording continues to describe OpenSSL 3.x for exactly as long as `main` vends it. This is the first of the migration's constitutional amendments; the transitional procedure language retires with the vendoring tool it acknowledges, and the backend-version wording itself moves to 4.x when the migration lands.
 - **1.1.0** (2026-12-06): Materially expanded guidance, no principle changes. Added the Exception Register (E1–E3 plus the parked amendment question) with its verification date. Also recorded here: the legacy `Vendor/openssl` checkout, whose temporary retention 1.0.2 noted pending an owner decision, is removed — the vendir cache flow supersedes it and nothing referenced it anymore.

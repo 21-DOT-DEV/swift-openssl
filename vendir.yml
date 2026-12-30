@@ -4,7 +4,7 @@
 # `subtree` CLI workflow.
 #
 # Default sync is a four-step process driven by `swift run VendirSync`:
-#   1. PreSync clones/fetches openssl-3.6.5 into `.vendir-cache/openssl/`
+#   1. PreSync clones/fetches the pinned OpenSSL ref into `.vendir-cache/openssl/`
 #      (a single shallow checkout, gitignored, cloned once per ref bump and
 #      reset to a pristine checkout before use).
 #   2. `vendir sync` reads this file and copies filtered subsets of the
@@ -20,8 +20,8 @@
 #
 # The cache + sidecar provenance approach (vs vendir's native `git:` source)
 # trades `vendir.lock.yml`'s upstream-sha tracking for one-clone-per-bump
-# instead of one-clone-per-contents. Upstream provenance is recorded in
-# `scripts/vendir-upstream.json` by PreSync after every fetch.
+# instead of one-clone-per-contents. Upstream provenance is pinned in
+# `scripts/vendir-upstream.json` and verified by PreSync after every fetch.
 #
 # Path semantics: vendir preserves each upstream-relative path under its
 # `contents[].path`. So upstream `ssl/ssl_lib.c` lands at
@@ -60,6 +60,9 @@ directories:
     - ssl/rio/*.h
     - ssl/quic/*.c
     - ssl/quic/*.h
+    # Encrypted ClientHello sources, new in OpenSSL 4.0 and enabled by default.
+    - ssl/ech/*.c
+    - ssl/ech/*.h
     excludePaths:
     - "**/*_test*"
     - "**/test_*"
@@ -96,6 +99,15 @@ directories:
     - include/internal/**/*.h
     - include/crypto/**/*.h
     - include/crypto/**/*.def
+    # OpenSSL 4.x renames textually included headers to .inc
+    # (for example include/crypto/md32_common.inc and include/internal/qlog_events.inc).
+    - include/crypto/**/*.inc
+    - include/internal/**/*.inc
+    # OpenSSL 4.x moves crypto/*_arch.h to include/arch/; crypto/info.c
+    # includes "arch/arm_arch.h" unconditionally on arm64. riscv_arch.h
+    # textually includes riscv_arch.def for its capability table.
+    - include/arch/**/*.h
+    - include/arch/**/*.def
     excludePaths:
     - "**/*LOGUE.H"
     legalPaths: []
@@ -141,7 +153,10 @@ directories:
     - "**/rand_win.c"
     - "**/winstore_store.c"
     - "**/blake2_mac_impl.c"
-    - "**/lms_*"
+    # OpenSSL 4.x encoders include prov/lms_codecs.h unconditionally,
+    # so the LMS exclusion is scoped by extension like the other PQC patterns.
+    - "**/lms_*.c"
+    - "**/lms_*.inc"
     - "**/decode_lmsxdr2key.c"
     # Extension-scoped to preserve PQC codec headers (see §3.6 note above):
     - "**/ml_dsa_*.c"
@@ -192,6 +207,9 @@ directories:
     includePaths:
     - crypto/**/*.c
     - crypto/**/*.h
+    # OpenSSL 4.x also renames textually included files inside crypto/ to .inc
+    # (for example curve448 arch_intrinsics.inc).
+    - crypto/**/*.inc
     excludePaths:
     # Assembly (no-asm build):
     - "**/*.S"
@@ -225,6 +243,11 @@ directories:
     - "**/chacha_riscv.c"
     - "**/ecp_ppc.c"
     - "**/md5_riscv.c"
+    # OpenSSL 4.x platform- or accelerator-specific sources unused in a no-asm build:
+    - "**/sha_loongarch.c"
+    - "**/sha3_x4_avx512vl.c"
+    - "**/msvc2013_snprintf.c"
+    - "**/chacha_e2k.c"
     # Platform-specific (Apple/Linux only):
     - "**/LPdir_win*.c"
     - "**/LPdir_vms.c"

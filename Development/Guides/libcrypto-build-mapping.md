@@ -2,7 +2,7 @@
 
 **Configure Options:** `./Configure darwin64-arm64-cc no-asm no-shared no-apps no-docs no-tests`
 
-This document maps OpenSSL's `build.info` files to the vendoring sync rules (now `vendir.yml`; this document predates the vendir migration — the path mappings still apply).
+This document maps OpenSSL 3.6.5's `build.info` files to the original vendoring sync rules. **It is a historical extraction reference, not a current OpenSSL 4.1.1 file inventory.** The authoritative current inclusion and exclusion rules are [`vendir.yml`](../../vendir.yml) and the header-search layout in `Package.swift`.
 
 ---
 

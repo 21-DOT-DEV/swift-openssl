@@ -49,7 +49,7 @@ public enum RSA {}
 /// ``SHA256/SHA256Digest``.
 ///
 /// > Note: Internally the implementation calls the legacy
-/// > [`SHA256_Init`](https://docs.openssl.org/3.6/man3/SHA256_Init/),
+/// > [`SHA256_Init`](https://docs.openssl.org/4.1/man3/SHA256_Init/),
 /// > `SHA256_Update`, and `SHA256_Final` routines. Upstream marked these
 /// > deprecated in OpenSSL 3.0 in favor of the `EVP_MD` high-level
 /// > interface; this wrapper retains the legacy path for simplicity and
@@ -72,7 +72,7 @@ public enum SHA256 {}
 /// The enum is caseless and cannot be instantiated; members are all
 /// `static`. For raw protocol primitives or for building custom TLS
 /// contexts today, import the `libssl` C binding product directly and
-/// consult the upstream [`ssl(7)`](https://docs.openssl.org/3.6/man7/ssl/)
+/// consult the upstream [`ssl(7)`](https://docs.openssl.org/4.1/man7/ssl/)
 /// concept page.
 ///
 /// > Note: This namespace does not offer a TLS client or server API yet.
@@ -85,9 +85,9 @@ public enum SSL {
     /// The OpenSSL version string compiled into this package's `libcrypto`.
     ///
     /// The value comes from
-    /// [`OpenSSL_version(OPENSSL_VERSION)`](https://docs.openssl.org/3.6/man3/OpenSSL_version/)
+    /// [`OpenSSL_version(OPENSSL_VERSION)`](https://docs.openssl.org/4.1/man3/OpenSSL_version/)
     /// and takes the form `"OpenSSL x.y.z <day> <Mon> <YYYY>"` — for
-    /// example `"OpenSSL 3.6.5 29 Sep 2026"`. Cross-reference the
+    /// example `"OpenSSL 4.1.1 1 Dec 2026"`. Cross-reference the
     /// major/minor/patch triple against the
     /// [OpenSSL security advisories](https://www.openssl.org/news/vulnerabilities.html)
     /// before cutting a release build; the string is the canonical way to

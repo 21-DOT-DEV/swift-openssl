@@ -63,13 +63,13 @@ struct DocCExampleOutputTests {
 
     // MARK: - AuditingRuntimeVersion snippet
 
-    @Test("SSL.versionString has the \"OpenSSL 3.\" prefix shown in AuditingRuntimeVersion.swift")
+    @Test("SSL.versionString has the \"OpenSSL 4.1.\" prefix shown in AuditingRuntimeVersion.swift")
     func runtimeVersionStringPrefix() {
-        #expect(SSL.versionString.hasPrefix("OpenSSL 3."))
+        #expect(SSL.versionString.hasPrefix("OpenSSL 4.1."))
     }
 
     @Test("SSL.versionString reports the exact vendored OpenSSL build")
     func runtimeVersionStringMatchesVendoredVersion() {
-        #expect(SSL.versionString == "OpenSSL 3.6.5 29 Sep 2026")
+        #expect(SSL.versionString == "OpenSSL 4.1.1 1 Dec 2026")
     }
 }

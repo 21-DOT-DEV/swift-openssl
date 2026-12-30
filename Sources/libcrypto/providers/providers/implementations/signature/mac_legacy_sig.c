@@ -7,9 +7,6 @@
  * https://www.openssl.org/source/license.html
  */
 
-/* We need to use some engine deprecated APIs */
-#define OPENSSL_SUPPRESS_DEPRECATED
-
 #include <stdbool.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -18,9 +15,6 @@
 #include <openssl/params.h>
 #include <openssl/err.h>
 #include <openssl/proverr.h>
-#ifndef FIPS_MODULE
-#include <openssl/engine.h>
-#endif
 #include "prov/implementations.h"
 #include "prov/provider_ctx.h"
 #include "prov/macsignature.h"
@@ -116,15 +110,14 @@ MAC_NEWCTX(cmac, "CMAC")
  * The fips indicator check is done at this level because HMAC will be created
  * as an 'internal' sub-algorithm which will not perform the tests in hmac_prov.c
  */
-static int hmac_check_key(PROV_MAC_CTX *macctx, const unsigned char *key,
-    size_t keylen)
+static int hmac_check_key(PROV_MAC_CTX *macctx, const unsigned char *key, size_t keylen)
 {
     int approved = ossl_mac_check_key_size(keylen);
 
     if (!approved) {
         if (!OSSL_FIPS_IND_ON_UNAPPROVED(macctx, OSSL_FIPS_IND_SETTABLE0,
                 macctx->libctx, "HMAC", "keysize",
-                ossl_fips_config_hmac_key_check)) {
+                FIPS_CONFIG_HMAC_KEY_CHECK)) {
             ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_KEY_LENGTH);
             return 0;
         }
@@ -137,7 +130,7 @@ static int mac_digest_sign_init(void *vpmacctx, const char *mdname, void *vkey,
     const OSSL_PARAM params[])
 {
     PROV_MAC_CTX *pmacctx = (PROV_MAC_CTX *)vpmacctx;
-    const char *ciphername = NULL, *engine = NULL;
+    const char *ciphername = NULL;
 
     if (!ossl_prov_is_running()
         || pmacctx == NULL)
@@ -156,27 +149,21 @@ static int mac_digest_sign_init(void *vpmacctx, const char *mdname, void *vkey,
     }
 
     if (pmacctx->key->cipher.cipher != NULL)
-        ciphername = (char *)EVP_CIPHER_get0_name(pmacctx->key->cipher.cipher);
-#if !defined(OPENSSL_NO_ENGINE) && !defined(FIPS_MODULE)
-    if (pmacctx->key->cipher.engine != NULL)
-        engine = (char *)ENGINE_get_id(pmacctx->key->cipher.engine);
-#endif
+        ciphername = EVP_CIPHER_get0_name(pmacctx->key->cipher.cipher);
 
     if (!ossl_prov_set_macctx(pmacctx->macctx,
-            (char *)ciphername,
-            (char *)mdname,
-            (char *)engine,
-            pmacctx->key->properties))
+            ciphername,
+            mdname,
+            pmacctx->key->properties, params))
         return 0;
 
 #ifdef FIPS_MODULE
     if (pmacctx->hmac_keysize_check
-        && !hmac_check_key(pmacctx, pmacctx->key->priv_key,
-            pmacctx->key->priv_key_len))
+        && !hmac_check_key(pmacctx, pmacctx->key->priv_key, pmacctx->key->priv_key_len))
         return 0;
 #endif
     if (!EVP_MAC_init(pmacctx->macctx, pmacctx->key->priv_key,
-            pmacctx->key->priv_key_len, params))
+            pmacctx->key->priv_key_len, NULL))
         return 0;
 
     return 1;
@@ -260,8 +247,7 @@ static int mac_set_ctx_params(void *vpmacctx, const OSSL_PARAM params[])
 
         if (!mac_legacy_set_ctx_params_decoder(params, &p))
             return 0;
-        if (!OSSL_FIPS_IND_SET_CTX_FROM_PARAM(ctx, OSSL_FIPS_IND_SETTABLE0,
-                p.ind_k))
+        if (!OSSL_FIPS_IND_SET_CTX_FROM_PARAM(ctx, OSSL_FIPS_IND_SETTABLE0, p.ind_k))
             return 0;
         if (p.key != NULL) {
             if (p.key->data_type != OSSL_PARAM_OCTET_STRING)
@@ -300,14 +286,13 @@ static const OSSL_PARAM *mac_gettable_ctx_params(ossl_unused void *vctx,
 static int mac_get_ctx_params(void *vctx, OSSL_PARAM params[])
 {
     PROV_MAC_CTX *ctx = vctx;
-#ifdef FIPS_MODULE
-    struct mac_legacy_get_ctx_params_st p;
-#endif
 
     if (ctx == NULL)
         return 0;
 
 #ifdef FIPS_MODULE
+    struct mac_legacy_get_ctx_params_st p;
+
     if (!mac_legacy_get_ctx_params_decoder(params, &p))
         return 0;
     if (p.ind != NULL) {
@@ -316,11 +301,11 @@ static int mac_get_ctx_params(void *vctx, OSSL_PARAM params[])
         /* Internal HMAC delegates its indicator checks to this wrapper. */
         if (!ctx->hmac_keysize_check) {
             int mac_approved = 0;
-            OSSL_PARAM mac_params[2];
-
-            mac_params[0] = OSSL_PARAM_construct_int(
-                OSSL_MAC_PARAM_FIPS_APPROVED_INDICATOR, &mac_approved);
-            mac_params[1] = OSSL_PARAM_construct_end();
+            OSSL_PARAM mac_params[] = {
+                OSSL_PARAM_int(OSSL_MAC_PARAM_FIPS_APPROVED_INDICATOR,
+                    &mac_approved),
+                OSSL_PARAM_END
+            };
 
             if (!EVP_MAC_CTX_get_params(ctx->macctx, mac_params)
                 || !OSSL_PARAM_modified(mac_params))

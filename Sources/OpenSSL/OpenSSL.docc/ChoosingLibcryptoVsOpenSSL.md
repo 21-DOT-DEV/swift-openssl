@@ -18,7 +18,7 @@ This article walks the decision boundary product-by-product, covers the canonica
 - **`libcrypto`** — raw C bindings to OpenSSL's crypto library (ciphers, digests, PKI primitives, random number generation, X.509 parsing at the C level).
 - **`libssl`** — raw C bindings to OpenSSL's SSL/TLS library (protocol state machines, record layer, QUIC primitives at the C level).
 
-All three share a single statically linked copy of upstream OpenSSL 3.6.5. A binary that imports `OpenSSL`, `libcrypto`, and `libssl` in different targets pulls in one runtime, not three.
+All three share a single statically linked copy of upstream OpenSSL 4.1.1. A binary that imports `OpenSSL`, `libcrypto`, and `libssl` in different targets pulls in one runtime, not three.
 
 From `Package.swift`:
 
@@ -76,18 +76,18 @@ This is the intended consumption pattern for packages that need OpenSSL as a run
 
 ### When to Import `libssl` Directly
 
-Reach for `libssl` when you need TLS or DTLS protocol primitives that the Swift-level `SSL` namespace hasn't wrapped yet — session setup (`SSL_CTX_new`, `SSL_new`), certificate verification callbacks, custom ALPN selection, or lower-level record-layer access. The concept surface is documented upstream at [`ssl(7)`](https://docs.openssl.org/3.6/man7/ssl/).
+Reach for `libssl` when you need TLS or DTLS protocol primitives that the Swift-level `SSL` namespace hasn't wrapped yet — session setup (`SSL_CTX_new`, `SSL_new`), certificate verification callbacks, custom ALPN selection, or lower-level record-layer access. The concept surface is documented upstream at [`ssl(7)`](https://docs.openssl.org/4.1/man7/ssl/).
 
-Theoretical compatibility note: [`swift-nio-ssl`](https://github.com/apple/swift-nio-ssl) ships its own `BoringSSL`-based C target and describes itself as designed to work with OpenSSL-compatible libraries generally. This package's `libssl` is structurally in the same category (OpenSSL 3.x's `libssl` C ABI), though **integration with `swift-nio-ssl` has not been verified in this project** — treat it as a theoretical combination rather than a tested one.
+Theoretical compatibility note: [`swift-nio-ssl`](https://github.com/apple/swift-nio-ssl) ships its own `BoringSSL`-based C target and describes itself as designed to work with OpenSSL-compatible libraries generally. This package's `libssl` is structurally in the same category (OpenSSL 4.x's `libssl` C ABI), though **integration with `swift-nio-ssl` has not been verified in this project** — treat it as a theoretical combination rather than a tested one.
 
 ### Stability Guarantees
 
 The package-level "pre-1.0" warning applies differently to each product:
 
 - **`OpenSSL` (Swift API)**: Pre-1.0 ([SemVer `0.y.z`](https://semver.org/#spec-item-4)). The public surface — type names, function signatures, the set of ``OpenSSLError`` cases — may change across `0.y.z` releases. Pin `exact:` and audit each upgrade. The path to 1.0 hardens this surface.
-- **`libcrypto` and `libssl` (C bindings)**: Stable *relative to upstream OpenSSL 3.x's own C ABI*. If upstream OpenSSL 3.7 renames or removes a function, this package will pass that change through. If upstream keeps a function stable, so does this package. The version pin is in `vendir.yml` (currently `openssl-3.6.5`); updating it follows the sync recipe in [`Sources/VendirSync/README.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Sources/VendirSync/README.md).
+- **`libcrypto` and `libssl` (C bindings)**: Stable *relative to upstream OpenSSL 4.x's own C ABI*. If upstream OpenSSL 4.2 renames or removes a function, this package will pass that change through. If upstream keeps a function stable, so does this package. The version pin is in `scripts/vendir-upstream.json` (currently `openssl-4.1.1`); updating it follows the sync recipe in [`Sources/VendirSync/README.md`](https://github.com/21-DOT-DEV/swift-openssl/blob/main/Sources/VendirSync/README.md).
 
-Consumers of `libcrypto`/`libssl` (like `swift-tor`) inherit the OpenSSL 3.x stability contract directly. Consumers of `OpenSSL` (like an application importing the Swift API) inherit this package's own pre-1.0 policy on top.
+Consumers of `libcrypto`/`libssl` (like `swift-tor`) inherit the OpenSSL 4.x stability contract directly. Consumers of `OpenSSL` (like an application importing the Swift API) inherit this package's own pre-1.0 policy on top.
 
 ### Mixing Products
 

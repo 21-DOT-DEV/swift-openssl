@@ -1,9 +1,12 @@
 // PreSync — maintains `.vendir-cache/openssl/` as a single pristine shallow
 // clone at the upstream ref pinned in `scripts/vendir-upstream.json`, then
-// writes the resulting commit sha + timestamp back to that file. Reuse is
-// accepted only when the cache's sha matches the recorded pin for an
+// verifies that the fetched commit sha and both commit timestamp
+// representations match that file exactly.
+// Reuse is accepted only when the cache's sha matches the recorded pin for an
 // otherwise unchanged ref; the filesystem is reset before vendir consumes it
-// because vendir copies working-tree bytes rather than git objects.
+// because vendir copies working-tree bytes rather than git objects. A fetched
+// commit or timestamp that differs from the recorded pin is a hard failure:
+// the pin is reviewable input, never something the fetch layer rewrites.
 //
 // Why this exists: vendir's native `git:` source clones once per `contents`
 // entry. With five contents pointing at the same upstream, that's five clones
@@ -27,7 +30,7 @@ enum PreSync {
         let cacheURL = repoRoot.appendingPathComponent(".vendir-cache/openssl")
 
         let configData = try Data(contentsOf: configURL)
-        var config = try JSONDecoder().decode(UpstreamConfig.self, from: configData)
+        let config = try JSONDecoder().decode(UpstreamConfig.self, from: configData)
 
         let fileManager = FileManager.default
         let cacheGitDir = cacheURL.appendingPathComponent(".git")
@@ -112,24 +115,28 @@ enum PreSync {
             FileHandle.standardError.write(Data("PreSync: could not parse commit epoch: \(trimmedTs)\n".utf8))
             exit(1)
         }
-        let formatter = ISO8601DateFormatter()
-        let newCommittedAt = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(newEpoch)))
+        let validationFailures = config.pinValidationFailures(
+            fetchedSHA: newSha,
+            fetchedCommitEpoch: newEpoch
+        )
+        if !validationFailures.isEmpty {
+            let details = validationFailures
+                .map { "  \($0.description)" }
+                .joined(separator: "\n")
+            FileHandle.standardError.write(Data("""
+                PreSync: fetched upstream commit does not match scripts/vendir-upstream.json.
+                \(details)
+                Refusing to rewrite the pin; update scripts/vendir-upstream.json in a reviewed change.
+                Cross-check the immutable tag before cloning with:
+                  git ls-remote \(config.url) 'refs/tags/\(config.ref)^{}'
+                Resolve reviewed evidence in the upstream clone with:
+                  git rev-parse HEAD
+                  TZ=UTC git show -s --format=%cd --date=format-local:'%Y-%m-%dT%H:%M:%SZ' HEAD
+                  git show -s --format=%ct HEAD
+                The pin ref must be an immutable tag, not a moving branch.
 
-        let shaChanged = config.sha != newSha
-        let timestampChanged = config.committedAtEpoch != newEpoch
-
-        if shaChanged || timestampChanged {
-            config.sha = newSha
-            config.committedAt = newCommittedAt
-            config.committedAtEpoch = newEpoch
-            if shaChanged {
-                config.fetchedAt = ISO8601DateFormatter().string(from: Date())
-            }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let json = try encoder.encode(config) + Data("\n".utf8)
-            try json.write(to: configURL, options: [.atomic])
-            consoleWrite("[1/3] PreSync: updated scripts/vendir-upstream.json (sha=\(newSha))")
+                """.utf8))
+            exit(1)
         }
     }
 }
